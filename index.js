@@ -14,7 +14,7 @@ async function start() {
   // ඔයාගේ WhatsApp Number එක මෙතන දාන්න - 94 එක්ක, + නැතුව
   // උදා: 94712345678
   if (!sock.authState.creds.registered) {
-    const num = "947XXXXXXXX";
+    const num = "94717823266";
     setTimeout(async () => {
       let code = await sock.requestPairingCode(num);
       console.log("PAIRING CODE:", code);

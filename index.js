@@ -1,6 +1,8 @@
-const { default: makeWASocket, useMultiFileAuthState } = require('@whiskeysockets/baileys');
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason } = require('@whiskeysockets/baileys');
 const pino = require('pino');
 const fs = require('fs');
+
+const num = "94717823266"; // <-- මෙතන ඔයාගේ Number එක දාන්න 94 එක්ක
 
 async function start() {
   const { state, saveCreds } = await useMultiFileAuthState('session');
@@ -8,24 +10,29 @@ async function start() {
     logger: pino({ level: 'silent' }),
     printQRInTerminal: false,
     auth: state,
-    browser: ['AKUMA-AURA-IMALKA', 'Chrome', '1.0']
+    browser: ['Chrome', 'Chrome', '1.0']
   });
-
-  // ඔයාගේ WhatsApp Number එක මෙතන දාන්න - 94 එක්ක, + නැතුව
-  // උදා: 94712345678
-  if (!sock.authState.creds.registered) {
-    const num = "94717823266";
-    setTimeout(async () => {
-      let code = await sock.requestPairingCode(num);
-      console.log("PAIRING CODE:", code);
-    }, 3000);
-  }
 
   sock.ev.on('creds.update', saveCreds);
 
+  if (!sock.authState.creds.registered) {
+    setTimeout(async () => {
+      try {
+        const code = await sock.requestPairingCode(num);
+        console.log("\nPAIRING CODE: " + code + "\n");
+        console.log("Ikkmanata WhatsApp eke daanna!");
+      } catch (e) {
+        console.log("Pairing Code ganna ba, aye try karanna: " + e);
+      }
+    }, 3000);
+  }
+
   sock.ev.on('connection.update', (u) => {
     if (u.connection === 'open') console.log("AKUMA-AURA-IMALKA CONNECTED ✅");
-    if (u.connection === 'close') start();
+    if (u.connection === 'close') {
+      if (u.lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut) start();
+      else console.log("Logged Out, session delete karala aye run karanna");
+    }
   });
 
   sock.ev.on('messages.upsert', async ({ messages }) => {
@@ -33,65 +40,8 @@ async function start() {
     if (!msg.message || msg.key.fromMe) return;
     const from = msg.key.remoteJid;
     const body = msg.message.conversation || msg.message.extendedTextMessage?.text || "";
-
-    // ===== ADVANCE LIST MENU =====
-    if (body.trim() === ".menu" || body.trim() === ".list" || body.trim() === "menu") {
-      const menuText = `╭─「 *AKUMA-AURA-IMALKA* 」─
-│
-│  *GROUP MESSAGE*
-│  *Sent by AKUMA-AURA-IMALKA*
-│
-├─ *MAIN MENU* ─
-│
-│  ▸  .ai - AI Chat
-│  ▸  .song - Song Download
-│  ▸  .video - Video Download
-│  ▸  .sticker - Make Sticker
-│  ▸  .meme - Meme Maker
-│  ▸  .img - AI Image
-│
-├─ *GROUP MENU* ─
-│
-│  ▸  .kick - Remove User
-│  ▸  .add - Add User
-│  ▸  .tagall - Tag All
-│  ▸  .antilink - Anti Link
-│  ▸  .promote - Make Admin
-│
-├─ *OWNER MENU* ─
-│
-│  ▸  .alive - Bot Alive
-│  ▸  .ping - Speed Test
-│  ▸  .owner - Owner Info
-│
-╰─ *AKUMA-AURA-IMALKA © 2026* ─
-│
-│  *Reply a command to use*
-│  *Ex: .ai , .song*`;
-
-      await sock.sendMessage(from, {
-        image: fs.readFileSync('./bot.jpg'),
-        caption: menuText,
-        contextInfo: {
-          isForwarded: true,
-          forwardingScore: 999,
-          forwardedNewsletterMessageInfo: {
-            newsletterJid: '120363000000000000@newsletter',
-            newsletterName: 'AKUMA-AURA-IMALKA',
-            serverMessageId: 1
-          }
-        }
-      }, { quoted: null });
-      return;
-    }
-
-    // ===== අනිත් Commands - එකක්වත් වැඩ කරන්නේ නැහැ =====
-    if (body.startsWith(".")) {
-      await sock.sendMessage(from, {
-        text: `*AKUMA-AURA-IMALKA*\n\n> _This command is in Preview Mode._\n> _Please use .menu to view list._`,
-        contextInfo: { isForwarded: true, forwardingScore: 999 }
-      }, { quoted: null });
-      return;
+    if (body.trim() === ".menu") {
+      await sock.sendMessage(from, { text: `*AKUMA-AURA-IMALKA MENU*\n\n> .ai - AI Chat\n> .song - Song\n> .sticker - Sticker\n> .menu - Menu` });
     }
   });
 }

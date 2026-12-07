@@ -1,48 +1,33 @@
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, Browsers } from "@whiskeysockets/baileys"
-import pino from "pino"
+const { default: makeWASocket, useMultiFileAuthState } = require('@whiskeysockets/baileys');
+const pino = require('pino');
+const fs = require('fs');
 
-const PAIRING_NUMBER = process.env.PAIRING_NUMBER || ""
-
-async function startBot() {
-  const { state, saveCreds } = await useMultiFileAuthState('./session')
-  const sock = makeWASocket({
-    logger: pino({ level: 'silent' }),
-    printQRInTerminal: false,
-    auth: state,
-    browser: Browsers.ubuntu("Chrome"),
-    markOnlineOnConnect: false,
-    syncFullHistory: false
-  })
-  sock.ev.on('creds.update', saveCreds)
-
-  if (!sock.authState.creds.registered && PAIRING_NUMBER) {
+async function start() {
+  const { state, saveCreds } = await useMultiFileAuthState('session');
+  const sock = makeWASocket({ logger: pino({ level: 'silent' }), printQRInTerminal: false, auth: state, browser: ['AKUMA BOT','Chrome','1.0'] });
+  if (!sock.authState.creds.registered) {
+    const num = "947XXXXXXXX";
     setTimeout(async () => {
-      try {
-        const code = await sock.requestPairingCode(PAIRING_NUMBER)
-        console.log(`\n🔑 PAIRING CODE: ${code}\nWhatsApp > Linked Devices > Link with phone number`)
-      } catch (e) { console.log('Pairing Error:', e.message) }
-    }, 3000)
+      let code = await sock.requestPairingCode(num);
+      console.log("PAIRING CODE:", code);
+    }, 3000);
   }
-
-  sock.ev.on('connection.update', (update) => {
-    const { connection, lastDisconnect } = update
-    if (connection === 'close') {
-      const shouldReconnect = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut
-      if (shouldReconnect) setTimeout(startBot, 3000)
-    } else if (connection === 'open') {
-      console.log('AKUMA-AURA Bot Online ✅')
-    }
-  })
-
+  sock.ev.on('creds.update', saveCreds);
+  sock.ev.on('connection.update', (u) => { if (u.connection === 'open') console.log("AKUMA BOT CONNECTED ✅"); if (u.connection === 'close') start(); });
   sock.ev.on('messages.upsert', async ({ messages }) => {
-    const msg = messages[0]
-    if (!msg.message || msg.key.fromMe) return
-    const text = (msg.message.conversation || msg.message.extendedTextMessage?.text || "").trim().toLowerCase()
-    const from = msg.key.remoteJid
-    if (text === '.ping') await sock.sendMessage(from, { text: 'Pong! 🏓\nAKUMA-AURA වැඩයි ✅' })
-    if (text === '.hi') await sock.sendMessage(from, { text: 'Hi! 👋 මම AKUMA-AURA 🤖' })
-    if (text === '.menu') await sock.sendMessage(from, { text: '🤖 *AKUMA-AURA MENU*\n\n.ping\n.hi\n.menu\n.owner' })
-    if (text === '.owner') await sock.sendMessage(from, { text: '👑 Owner: IMALKA AKUMA' })
-  })
+    const msg = messages[0];
+    if (!msg.message || msg.key.fromMe) return;
+    const from = msg.key.remoteJid;
+    const body = msg.message.conversation || msg.message.extendedTextMessage?.text || "";
+    if (body.trim() === ".menu") {
+      const menuText = `╭─「 *AKUMA BOT* 」─\n│\n│  *GROUP MESSAGE*\n│  *Sent by AKUMA BOT*\n│\n├─ *MAIN MENU* ─\n│\n│  ▸  .ai - AI Chat\n│  ▸  .song - Song Download\n│  ▸  .video - Video Download\n│  ▸  .sticker - Make Sticker\n│  ▸  .meme - Meme Maker\n│  ▸  .img - AI Image\n│\n├─ *GROUP MENU* ─\n│\n│  ▸  .kick - Remove User\n│  ▸  .add - Add User\n│  ▸  .tagall - Tag All\n│  ▸  .antilink - Anti Link\n│\n╰─ *AKUMA BOT © 2026* ─`;
+      await sock.sendMessage(from, { image: fs.readFileSync('./bot.jpg'), caption: menuText, contextInfo: { isForwarded: true, forwardingScore: 999, forwardedNewsletterMessageInfo: { newsletterJid: '120363000000000000@newsletter', newsletterName: 'AKUMA BOT', serverMessageId: 1 } } }, { quoted: null });
+      return;
+    }
+    if (body.startsWith(".")) {
+      await sock.sendMessage(from, { text: `*AKUMA BOT*\n\n> _This command is in Preview Mode._\n> _Please use .menu_` }, { quoted: null });
+      return;
+    }
+  });
 }
-startBot()
+start();

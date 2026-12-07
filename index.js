@@ -4,8 +4,8 @@ import fs from 'fs';
 import { exec } from 'child_process';
 import axios from 'axios';
 
-const num = "94717823266"; // Bot ge number eka
-const OWNER_NUMBER = "94717823266"; // <-- OYAGE number eka wenas nam methana danna. Eg: 9477XXXXXXX
+const num = "94717823266"; // Bot ge number eka - MEKA WENAS KARANNNA EPA
+const OWNER_NUMBER = "94753496414"; // <-- METHANA OYAGE PERSONAL NUMBER EKA DANNA. Eg: 9477XXXXXXX
 const BOT_NAME = "AKUMA";
 const CHANNEL_LINK = "https://whatsapp.com/channel/0029VbECQwn17En13aKi4K23";
 const CHANNEL_ID = "0029VbECQwn17En13aKi4K23";
@@ -60,7 +60,7 @@ const MENU_RAW = `╭─── AKUMA-AURA-IMALKA ───
 ╰──────────────────`;
 const getMenu = () => blackBox(MENU_RAW.replace("MODE_PLACEHOLDER", MODE.toUpperCase()));
 
-// ===== ULTRA FAST SEND - HAMA EKEMA BOT.JPG + CHANNEL CARD =====
+// ===== ULTRA FAST SEND =====
 let sock;
 async function sendReply(from, text, quoted){
   const img = getBotImage();
@@ -70,11 +70,9 @@ async function sendReply(from, text, quoted){
     return await sock.sendMessage(from, { text: blackBox(text) }, { quoted });
   }
 }
-// List Menu - Select karala yawanna puluwan
 async function sendMenu(from, quoted){
   const img = getBotImage();
   const listText = getMenu() + "\n\n👇 SELECT KARALA YAWANNA:\n1️⃣ Song Download\n2️⃣ Video Download\n3️⃣ Logo Create\n4️⃣ TikTok Download\n5️⃣ Alive Check\n\nNumber eka witharak type karanna. Eg: 1";
-  // List Message try karanawa, wada natthan text menu eka yanawa
   try {
     const sections = [{ title: "AKUMA MENU", rows: [
       { title: "🎵 Song Download", rowId: ".song ", description: "Song ekak download karanna" },
@@ -124,7 +122,12 @@ async function sendFile(from, file, caption, quoted, isAudio){
   }catch(e){ await sendReply(from, "Download una, eth yawanna ba una! File eka lokui. Aye podi ekak try karanna.", quoted); try{fs.unlinkSync(file);}catch{} }
 }
 
+let isStarting = false;
+let pairRequested = false;
+
 async function start(){
+  if(isStarting) return;
+  isStarting = true;
   const { state, saveCreds } = await useMultiFileAuthState('session');
   sock = makeWASocket({
     logger: pino({ level: 'silent' }),
@@ -143,21 +146,23 @@ async function start(){
   });
   sock.ev.on('creds.update', saveCreds);
 
-  if(!sock.authState.creds.registered){
+  if(!sock.authState.creds.registered && !pairRequested){
+    pairRequested = true;
     setTimeout(async ()=>{
       try{
         const code = await sock.requestPairingCode(num);
         console.log("\nPAIRING CODE: "+code+"\n");
-      }catch(e){ console.log("Pairing Error: "+e); }
-    }, 2000);
+      }catch(e){ console.log("Pairing Error: "+e); pairRequested = false; }
+    }, 3000);
   }
 
   sock.ev.on('connection.update', async (u)=>{
     const { connection, lastDisconnect } = u;
     if(connection === 'open'){
       console.log("AKUMA CONNECTED ✅");
+      isStarting = false;
+      pairRequested = false;
       try{ await sock.updateProfileName(BOT_NAME); }catch{}
-      // ===== OWNER TA CONNECTED MSG EKA =====
       try{
         const img = getBotImage();
         const txt = `AKUMA-AURA-IMALKA CONNECTED SUCCESSFULLY ✅\n\nBot ON! Ultra Fast Mode ⚡\nMode: ${MODE}\nTime: ${new Date().toLocaleString('en-LK',{timeZone:'Asia/Colombo'})}\n\nChannel: ${CHANNEL_LINK}`;
@@ -166,15 +171,15 @@ async function start(){
       }catch(e){ console.log("Owner notify fail: "+e.message); }
     }
     if(connection === 'close'){
+      isStarting = false;
       const shouldReconnect = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
-      if(shouldReconnect){ console.log("Reconnect 500ms..."); setTimeout(()=>start(), 500); } // IMMEDIATE AUTO ACTIVE
-      else console.log("Logged Out! session delete karala aye run karanna");
+      if(shouldReconnect){ console.log("Reconnect 3s..."); setTimeout(()=>start(), 3000); }
+      else { console.log("Logged Out! session delete karala aye run karanna"); pairRequested = false; }
     }
   });
 
   sock.ev.on('messages.upsert', async ({ messages })=>{
     for(const msg of messages){
-      // ULTRA FAST - queue na, kelinma handle
       handleMsg(msg).catch(e=>console.log("Handle Error: "+e.message));
     }
   });
@@ -184,11 +189,10 @@ async function start(){
     if(msg.key.fromMe) return;
     if(msg.key.id.startsWith('BAE5')) return;
     const from = msg.key.remoteJid;
-    const sender = msg.key.participant || from; // Group eke yawapu kenage number eka
+    const sender = msg.key.participant || from;
     const body = msg.message.conversation || msg.message.extendedTextMessage?.text || msg.message.imageMessage?.caption || msg.message.videoMessage?.caption || msg.message.listResponseMessage?.title || "";
     if(!body) return;
 
-    // ===== LIST / NUMBER SELECTION =====
     const clean = body.trim();
     if(clean === '1') return doDownload(from, msg, "song", "Top Sinhala Songs");
     if(clean === '2') return sendReply(from, "Video download karanna: .video <nama> kiyala gahanna\nEg: .video Hanthanata", msg);
@@ -201,12 +205,10 @@ async function start(){
     const cmd = (space===-1 ? clean.slice(1) : clean.slice(1, space)).toLowerCase();
     const text = space===-1 ? '' : clean.slice(space+1).trim();
 
-    // ===== MODE CHECK - Private nam Owner witharai =====
     if(MODE === 'private' && !isOwner(sender) && !isOwner(from)){
-      return; // Private mode eke others ta reply na
+      return;
     }
 
-    // ===== MODE COMMANDS - Owner witharai =====
     if(cmd === 'mode'){
       if(!isOwner(sender) && !isOwner(from)) return sendReply(from, "Mode maranna puluwan Owner ta witharai! 🔒", msg);
       if(text === 'public' || text === 'private'){ setMode(text); return sendReply(from, `Bot Mode: ${text.toUpperCase()} ✅\nDan ${text==='public'?'kauruth':'Owner witharai'} commands use karanna puluwan.`, msg); }
@@ -219,7 +221,6 @@ async function start(){
     if(cmd === 'ping' || cmd === 'speed'){ const s=Date.now(); return sendReply(from, `Pong! 🏓\nSpeed: ${Date.now()-s}ms\nBot ON ✅ ULTRA FAST\nMode: ${MODE}`, msg); }
     if(cmd === 'alive') return sendReply(from, `AKUMA-AURA-IMALKA ALIVE ✅\n\nBot wada karanawa! Ultra Fast Mode ON ⚡\nOwner: Imalka\nMode: ${MODE}`, msg);
 
-    // ===== LOGO =====
     if(cmd === 'logo' || cmd === 'logo2'){
       if(!text) return sendReply(from, "Example: .logo AKUMA", msg);
       try{
@@ -234,7 +235,6 @@ async function start(){
       return;
     }
 
-    // ===== DOWNLOADS =====
     if(cmd === 'song') return doDownload(from, msg, "song", text);
     if(cmd === 'video' || cmd === 'yt') return doDownload(from, msg, "video", text);
     if(cmd === 'tiktok') return doDownload(from, msg, "video", text, "TikTok");

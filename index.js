@@ -3,32 +3,41 @@ import pino from 'pino';
 import fs from 'fs';
 
 const num = "94717823266";
+const BOT_NAME = "AKUMA";
 
-// ===== BOT IMAGE - 1 PARAK WITHARAI LOAD WENNE =====
-let botImage = null;
-try {
-  botImage = fs.readFileSync('./bot.jpg');
-  console.log("bot.jpg loaded ✅");
-} catch {
-  console.log("bot.jpg na! GitHub eke bot.jpg thiyenawada balanna");
+// ===== BLACK BOX STYLE - HAMA MSG EKAKMA ME WIDIYATA =====
+// WhatsApp eke ``` eka kalu box ekak wage penne, athule sudu akuru
+function blackBox(text) {
+  return "```" + "\n" + text + "\n" + "```" + "\n\n— Sent by " + BOT_NAME + " 🤖";
 }
 
-const MENU_TEXT = `╭─── *AKUMA-AURA-IMALKA* ───
+function getBotImage() {
+  try {
+    return fs.readFileSync('./bot.jpg');
+  } catch {
+    console.log("bot.jpg na!");
+    return null;
+  }
+}
+
+const MENU_TEXT_RAW = `╭─── AKUMA-AURA-IMALKA ───
 │
-│ 👤 *OWNER MENU*
+│ 👤 OWNER MENU
 │ .menu - Menu eka
 │ .ping - Speed Check
 │ .alive - Bot Alive da?
 │
-│ 🤖 *AI & FUN*
+│ 🤖 AI & FUN
 │ .ai <prashnaya> - AI Chat
 │ .song <nama> - Song Download
 │
-│ 🎨 *MEDIA*
+│ 🎨 MEDIA
 │ .sticker - Photo eka sticker karanna
 │
 │ Owner: Imalka
 ╰──────────────────`;
+
+const MENU_TEXT = blackBox(MENU_TEXT_RAW);
 
 async function start() {
   const { state, saveCreds } = await useMultiFileAuthState('session');
@@ -36,15 +45,16 @@ async function start() {
     logger: pino({ level: 'silent' }),
     printQRInTerminal: false,
     auth: state,
-    browser: ['AKUMA-AURA', 'Chrome', '1.0'],
+    browser: [BOT_NAME, 'Chrome', '1.0'],
     syncFullHistory: false,
-    markOnlineOnConnect: false,
+    markOnlineOnConnect: true,
     generateHighQualityLinkPreview: false,
     getMessage: async () => undefined,
-    defaultQueryTimeoutMs: 10000,
-    keepAliveIntervalMs: 5000,
-    retryRequestDelayMs: 200,
-    maxMsgRetryCount: 2
+    defaultQueryTimeoutMs: 60000,
+    keepAliveIntervalMs: 10000,
+    retryRequestDelayMs: 1000,
+    maxMsgRetryCount: 5,
+    connectTimeoutMs: 60000
   });
 
   sock.ev.on('creds.update', saveCreds);
@@ -63,28 +73,62 @@ async function start() {
     }, 2000);
   }
 
-  sock.ev.on('connection.update', (u) => {
+  sock.ev.on('connection.update', async (u) => {
     const { connection, lastDisconnect } = u;
-    if (connection === 'open') console.log("AKUMA-AURA-IMALKA CONNECTED ✅ FAST MODE");
+    if (connection === 'open') {
+      console.log("AKUMA-AURA-IMALKA CONNECTED ✅");
+      // ===== BOT GE NAME EKA AKUMA KIYALA AUTO SET WENNAWA =====
+      try { await sock.updateProfileName(BOT_NAME); } catch {}
+    }
     if (connection === 'close') {
       const shouldReconnect = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
-      if (shouldReconnect) start();
+      if (shouldReconnect) {
+        console.log("Reconnect wenawa... 3s");
+        setTimeout(() => start(), 3000);
+      }
       else console.log("Logged Out! session folder eka delete karala aye run karanna");
     }
   });
 
-  // ===== HAMA MESSAGE EKAKATAMA REPLY YANA SYSTEM =====
+  // ===== QUEUE - SLOW UNATH MISS WENNE NA =====
+  let queue = Promise.resolve();
+  const addToQueue = (fn) => {
+    queue = queue.then(fn).catch((e) => console.log("Queue Error: " + e));
+    return queue;
+  };
+
+  // ===== ANIWARYEN YAWANA FUNCTION - 5 PARAK RETRY =====
+  async function sendSafe(from, content, quotedMsg) {
+    for (let i = 1; i <= 5; i++) {
+      try {
+        // quoted ekka yawana nisa Group + Inbox dekema AKUMA ge reply eka wage penne
+        return await sock.sendMessage(from, content, { quoted: quotedMsg });
+      } catch (e) {
+        console.log(`Send try ${i}/5 fail: ${e.message}`);
+        await new Promise(r => setTimeout(r, 2000 * i));
+        if (i === 5 && content.image) {
+          try {
+            return await sock.sendMessage(from, { text: content.caption || MENU_TEXT }, { quoted: quotedMsg });
+          } catch {}
+        }
+      }
+    }
+  }
+
   sock.ev.on('messages.upsert', async ({ messages }) => {
     for (const msg of messages) {
-      handleMsg(msg).catch(() => {});
+      addToQueue(() => handleMsg(msg));
     }
   });
 
   async function handleMsg(msg) {
     if (!msg.message) return;
+    if (msg.key.fromMe) return;
     if (msg.key.id.startsWith('BAE5')) return;
 
+    // Group da Inbox da - dekema wada karanawa
     const from = msg.key.remoteJid;
+
     const body = msg.message.conversation 
       || msg.message.extendedTextMessage?.text 
       || msg.message.imageMessage?.caption 
@@ -97,12 +141,13 @@ async function start() {
     const cmd = (space === -1 ? body.slice(1) : body.slice(1, space)).toLowerCase();
     const text = space === -1 ? '' : body.slice(space + 1).trim();
 
-    const reply = (t) => sock.sendMessage(from, { text: t });
+    // ===== HAMA MSG EKAKMA BLACK BOX + SENT BY AKUMA =====
+    const reply = (t) => sendSafe(from, { text: blackBox(t) }, msg);
 
-    // ===== COMMANDS - HAMA EKAKATAMA REPLY =====
     if (cmd === 'menu' || cmd === 'help' || cmd === 'list') {
-      if (botImage) return sock.sendMessage(from, { image: botImage, caption: MENU_TEXT });
-      return reply(MENU_TEXT);
+      const img = getBotImage();
+      if (img) return await sendSafe(from, { image: img, caption: MENU_TEXT }, msg);
+      return await sendSafe(from, { text: MENU_TEXT }, msg);
     }
 
     if (cmd === 'ping' || cmd === 'speed') {
@@ -111,18 +156,20 @@ async function start() {
     }
 
     if (cmd === 'alive') {
-      if (botImage) return sock.sendMessage(from, { image: botImage, caption: `*AKUMA-AURA-IMALKA ALIVE ✅*\n\nBot wada karanawa! Super Fast Mode ON ⚡\nOwner: Imalka` });
-      return reply(`*AKUMA-AURA-IMALKA ALIVE ✅*\n\nBot wada karanawa! Super Fast Mode ON ⚡`);
+      const img = getBotImage();
+      const aliveRaw = `AKUMA-AURA-IMALKA ALIVE ✅\n\nBot wada karanawa! Super Fast Mode ON ⚡\nOwner: Imalka`;
+      if (img) return await sendSafe(from, { image: img, caption: blackBox(aliveRaw) }, msg);
+      return reply(aliveRaw);
     }
 
     if (cmd === 'ai') {
       if (!text) return reply('Example: .ai Sri Lanka kiyanne monawada?');
-      return reply(`🤖 *AKUMA AI*\n\nOya ahuwe: "${text}"\n\nAI API eka thama connect karala na. API key ekak dunnoth mama full AI hadala dennam.`);
+      return reply(`AKUMA AI\n\nOya ahuwe: "${text}"\n\nAI API eka thama connect karala na.`);
     }
 
     if (cmd === 'song') {
       if (!text) return reply('Example: .song Hanthanata');
-      return reply(`🎵 *Song Search*\n\n"${text}" hoyanawa...\n\nSong API eka thama connect karala na. API ekak dunnoth download wena widiyata hadala dennam.`);
+      return reply(`Song Search\n\n"${text}" hoyanawa...\n\nSong API eka thama connect karala na.`);
     }
 
     if (cmd === 'sticker' || cmd === 's') {
@@ -133,7 +180,7 @@ async function start() {
         const stream = await downloadContentFromMessage(imageMsg, 'image');
         let buffer = Buffer.from([]);
         for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
-        return sock.sendMessage(from, { sticker: buffer });
+        return await sendSafe(from, { sticker: buffer }, msg);
       } catch {
         return reply('Sticker hadanna ba una! Aye try karanna.');
       }

@@ -4,22 +4,22 @@ import fs from 'fs';
 import { exec } from 'child_process';
 import axios from 'axios';
 
-const num = "94717823266"; // Bot ge number eka - MEKA WENAS KARANNNA EPA
-const OWNER_NUMBER = "94753496414"; // <-- METHANA OYAGE PERSONAL NUMBER EKA DANNA. Eg: 9477XXXXXXX
+const num = "94717823266"; // Bot ge number eka - WENAS KARANNNA EPA
+const OWNER_NUMBER = "94753496414"; // <-- METHANA OYAGE PERSONAL NUMBER EKA DANNA
 const BOT_NAME = "AKUMA";
 const CHANNEL_LINK = "https://whatsapp.com/channel/0029VbECQwn17En13aKi4K23";
 const CHANNEL_ID = "0029VbECQwn17En13aKi4K23";
 const OWNER_JID = OWNER_NUMBER + "@s.whatsapp.net";
 
-// ===== MODE - private / public =====
 let MODE = "public";
 try { MODE = JSON.parse(fs.readFileSync('./mode.json','utf8')).mode || "public"; } catch {}
 function setMode(m){ MODE=m; fs.writeFileSync('./mode.json', JSON.stringify({mode:m})); }
 const isOwner = (jid) => jid.split('@')[0] === OWNER_NUMBER || jid.split('@')[0] === num;
 
-// ===== BLACK BOX + CHANNEL CARD =====
 function blackBox(t){ return "```\n"+t+"\n```\n\n— Sent by "+BOT_NAME+" 🤖"; }
 function getBotImage(){ try{ return fs.readFileSync('./bot.jpg'); }catch{ return null; } }
+
+// ===== AD CARD - bot.jpg eka METHANATA WITHARAK =====
 function channelCard(){
   return {
     showAdAttribution: true,
@@ -60,18 +60,17 @@ const MENU_RAW = `╭─── AKUMA-AURA-IMALKA ───
 ╰──────────────────`;
 const getMenu = () => blackBox(MENU_RAW.replace("MODE_PLACEHOLDER", MODE.toUpperCase()));
 
-// ===== ULTRA FAST SEND =====
+// ===== HAMA COMMAND EKATAMA MEKA WITHARAI - TEXT + AD =====
 let sock;
 async function sendReply(from, text, quoted){
-  const img = getBotImage();
-  const content = img ? { image: img, caption: blackBox(text), contextInfo: { externalAdReply: channelCard() } } : { text: blackBox(text), contextInfo: { externalAdReply: channelCard() } };
-  try { return await sock.sendMessage(from, content, { quoted }); } catch(e){
-    console.log("Send fail, text try: "+e.message);
-    return await sock.sendMessage(from, { text: blackBox(text) }, { quoted });
-  }
+  return await sock.sendMessage(from, { 
+    text: blackBox(text), 
+    contextInfo: { externalAdReply: channelCard() } 
+  }, { quoted });
 }
+
+// ===== MENU - Image na, Text + Ad witharak =====
 async function sendMenu(from, quoted){
-  const img = getBotImage();
   const listText = getMenu() + "\n\n👇 SELECT KARALA YAWANNA:\n1️⃣ Song Download\n2️⃣ Video Download\n3️⃣ Logo Create\n4️⃣ TikTok Download\n5️⃣ Alive Check\n\nNumber eka witharak type karanna. Eg: 1";
   try {
     const sections = [{ title: "AKUMA MENU", rows: [
@@ -86,7 +85,8 @@ async function sendMenu(from, quoted){
       footer: "AKUMA-AURA-IMALKA | Tap to Select",
       title: "AKUMA MENU",
       buttonText: "SELECT MENU 📋",
-      sections
+      sections,
+      contextInfo: { externalAdReply: channelCard() }
     }, { quoted });
     return;
   } catch(e){
@@ -95,7 +95,6 @@ async function sendMenu(from, quoted){
   return sendReply(from, listText.replace(/```/g,''), quoted);
 }
 
-// ===== DOWNLOAD - yt-dlp =====
 function runYtDlp(url, isAudio){
   return new Promise((resolve, reject)=>{
     const out = `./dl_${Date.now()}.${isAudio?'mp3':'mp4'}`;
@@ -163,11 +162,10 @@ async function start(){
       isStarting = false;
       pairRequested = false;
       try{ await sock.updateProfileName(BOT_NAME); }catch{}
+      // ===== CONNECTED MSG - Image na, Text + Ad witharak =====
       try{
-        const img = getBotImage();
         const txt = `AKUMA-AURA-IMALKA CONNECTED SUCCESSFULLY ✅\n\nBot ON! Ultra Fast Mode ⚡\nMode: ${MODE}\nTime: ${new Date().toLocaleString('en-LK',{timeZone:'Asia/Colombo'})}\n\nChannel: ${CHANNEL_LINK}`;
-        if(img) await sock.sendMessage(OWNER_JID, { image: img, caption: blackBox(txt), contextInfo: { externalAdReply: channelCard() } });
-        else await sock.sendMessage(OWNER_JID, { text: blackBox(txt) });
+        await sock.sendMessage(OWNER_JID, { text: blackBox(txt), contextInfo: { externalAdReply: channelCard() } });
       }catch(e){ console.log("Owner notify fail: "+e.message); }
     }
     if(connection === 'close'){
@@ -205,9 +203,7 @@ async function start(){
     const cmd = (space===-1 ? clean.slice(1) : clean.slice(1, space)).toLowerCase();
     const text = space===-1 ? '' : clean.slice(space+1).trim();
 
-    if(MODE === 'private' && !isOwner(sender) && !isOwner(from)){
-      return;
-    }
+    if(MODE === 'private' && !isOwner(sender) && !isOwner(from)) return;
 
     if(cmd === 'mode'){
       if(!isOwner(sender) && !isOwner(from)) return sendReply(from, "Mode maranna puluwan Owner ta witharai! 🔒", msg);
@@ -229,6 +225,7 @@ async function start(){
         const url = `https://dummyimage.com/800x400/${bg}/${fg}&text=${encodeURIComponent(text)}`;
         const { data } = await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 });
         const file = `./logo_${Date.now()}.jpg`; fs.writeFileSync(file, Buffer.from(data));
+        // Logo eka witharak image ekak widiyata yanawa - eka logo eka nisa
         await sock.sendMessage(from, { image: fs.readFileSync(file), caption: blackBox(`LOGO READY ✅\n\n"${text}"\n\n— Sent by AKUMA`), contextInfo: { externalAdReply: channelCard() } }, { quoted: msg });
         fs.unlinkSync(file);
       }catch{ return sendReply(from, "Logo hadanna ba una! Aye try karanna.", msg); }

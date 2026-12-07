@@ -1,13 +1,10 @@
 {
   "name": "akuma-aura-imalka",
   "version": "1.0.0",
-  "description": "AKUMA-AURA-IMALKA Preview Bot",
   "main": "index.js",
-  "scripts": {
-    "start": "node index.js"
-  },
+  "scripts": { "start": "node index.js" },
   "dependencies": {
-    "@whiskeysockets/baileys": "latest",
+    "@whiskeysockets/baileys": "6.7.18",
     "pino": "latest"
   }
 }

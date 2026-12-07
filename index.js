@@ -15,88 +15,104 @@ try { MODE = JSON.parse(fs.readFileSync('./mode.json','utf8')).mode || "public";
 function setMode(m){ MODE=m; fs.writeFileSync('./mode.json', JSON.stringify({mode:m})); }
 const isOwner = (jid) => jid.split('@')[0] === OWNER_NUMBER || jid.split('@')[0] === num;
 function blackBox(t){ return "```\n"+t+"\n```\n\n— Sent by "+BOT_NAME+" 🤖"; }
-function getBotImage(){ try{ return fs.readFileSync('./bot.jpg'); }catch{ return null; } }
-function channelCard(){
-  return { showAdAttribution: true, title: "AKUMA CHANNEL 📢", body: "Follow Karanna - Daily Updates", thumbnail: getBotImage() || undefined, sourceUrl: CHANNEL_LINK, mediaType: 1, renderLargerThumbnail: true };
-}
 
 let sock;
 async function sendReply(from, text, quoted){
-  return await sock.sendMessage(from, { text: blackBox(text), contextInfo: { externalAdReply: channelCard() } }, { quoted });
+  return await sock.sendMessage(from, { text: blackBox(text) }, { quoted });
 }
 
-// ===== MAIN MENU - TAP HERE LIST =====
+// ===== MAIN MENU - IMAGE + TAP HERE LIST =====
 async function sendMenu(from, quoted, name=""){
-  const txt = `┌「 MENU 」
-│ Good evening, @${name || "User"}
+  // 1. Kalin Image eka
+  try{
+    const img = fs.readFileSync('./bot.jpg');
+    await sock.sendMessage(from, { image: img, caption: "AKUMA-AURA-IMALKA 🤖" }, { quoted });
+  }catch{}
+
+  // 2. Eta passe List eka - Image na, List witharak
+  const sections = [{
+    title: "SELECT CATEGORY",
+    rows: [
+      { title: "🎵 DOWNLOAD MENU", description: "Song, Video, TikTok, FB", id: "cat_download" },
+      { title: "🎨 LOGO MENU", description: "Logo hadanna", id: "cat_logo" },
+      { title: "🤖 BOT MENU", description: "Ping, Alive", id: "cat_bot" },
+      { title: "👤 OWNER MENU", description: "Mode, Public, Private", id: "cat_owner" },
+    ]
+  }];
+
+  await sock.sendMessage(from, {
+    viewOnceMessage: {
+      message: {
+        interactiveMessage: {
+          body: { text: `┌「 MENU 」
+│ Hi, ${name || "User"} 👋
 │
 │ Bot: AKUMA-AURA-IMALKA
-│ Prefix: .
 │ Mode: ${MODE}
-│ Total Commands: 12
 │
-│ Select a category below.
-└──────────────`;
-  await sock.sendMessage(from, {
-    text: blackBox(txt),
-    footer: "©Powered By AKUMA",
-    title: "AKUMA MENU",
-    buttonText: "Tap Here! ☰",
-    sections: [{ title: "SELECT CATEGORY", rows: [
-      { title: "🎵 DOWNLOAD MENU", rowId: "cat_download", description: "Song, Video, TikTok, FB" },
-      { title: "🎨 LOGO MENU", rowId: "cat_logo", description: "Logo hadanna" },
-      { title: "🤖 BOT MENU", rowId: "cat_bot", description: "Ping, Alive, Menu" },
-      { title: "👤 OWNER MENU", rowId: "cat_owner", description: "Mode, Public, Private" },
-    ]}],
-    contextInfo: { externalAdReply: channelCard(), mentionedJid: [from] }
+│ Select a category below 👇
+└──────────────` },
+          footer: { text: "©Powered By AKUMA" },
+          header: { title: "AKUMA MENU", subtitle: "Tap to Select", hasMediaAttachment: false },
+          nativeFlowMessage: {
+            buttons: [{ name: "single_select", buttonParamsJson: JSON.stringify({ title: "Tap Here! ☰", sections }) }]
+          }
+        }
+      }
+    }
   }, { quoted });
 }
 
-// ===== SUB MENU - CATEGORY CLICK KARAMA =====
+// ===== SUB MENU =====
 async function sendSubMenu(from, cat, quoted){
-  let rows = [];
-  let title = "";
+  let rows = []; let title = "";
   if(cat==="cat_download"){
     title="DOWNLOAD MENU";
     rows=[
-      { title: "🎵 Song Download", rowId: "cmd_song", description: ".song <nama>" },
-      { title: "🎬 Video Download", rowId: "cmd_video", description: ".video <nama>" },
-      { title: "📱 TikTok Download", rowId: "cmd_tiktok", description: ".tiktok <link>" },
-      { title: "📘 FB Download", rowId: "cmd_fb", description: ".fb <link>" },
-      { title: "🔙 Back to Main Menu", rowId: "cmd_menu", description: "Main menu ekata yanna" },
+      { title: "🎵 Song Download", description: ".song <nama>", id: "cmd_song" },
+      { title: "🎬 Video Download", description: ".video <nama>", id: "cmd_video" },
+      { title: "📱 TikTok Download", description: ".tiktok <link>", id: "cmd_tiktok" },
+      { title: "📘 FB Download", description: ".fb <link>", id: "cmd_fb" },
+      { title: "🔙 Back to Main Menu", description: "Main menu", id: "cmd_menu" },
     ];
   }
   if(cat==="cat_logo"){
     title="LOGO MENU";
     rows=[
-      { title: "🎨 Logo Style 1", rowId: "cmd_logo", description: ".logo <nama>" },
-      { title: "✨ Logo Style 2", rowId: "cmd_logo2", description: ".logo2 <nama>" },
-      { title: "🔙 Back to Main Menu", rowId: "cmd_menu", description: "Main menu ekata yanna" },
+      { title: "🎨 Logo Style 1", description: ".logo <nama>", id: "cmd_logo" },
+      { title: "✨ Logo Style 2", description: ".logo2 <nama>", id: "cmd_logo2" },
+      { title: "🔙 Back", description: "Main menu", id: "cmd_menu" },
     ];
   }
   if(cat==="cat_bot"){
     title="BOT MENU";
     rows=[
-      { title: "⚡ Ping / Speed", rowId: "cmd_ping", description: "Bot speed balanna" },
-      { title: "✅ Alive Check", rowId: "cmd_alive", description: "Bot alive da?" },
-      { title: "📋 Main Menu", rowId: "cmd_menu", description: "Menu eka" },
+      { title: "⚡ Ping / Speed", description: "Bot speed", id: "cmd_ping" },
+      { title: "✅ Alive Check", description: "Bot alive da?", id: "cmd_alive" },
+      { title: "📋 Main Menu", description: "Menu eka", id: "cmd_menu" },
     ];
   }
   if(cat==="cat_owner"){
     title="OWNER MENU";
     rows=[
-      { title: "🌐 Public Mode", rowId: "cmd_public", description: "Kauruth use karanna puluwan" },
-      { title: "🔒 Private Mode", rowId: "cmd_private", description: "Owner witharai" },
-      { title: "🔙 Back to Main Menu", rowId: "cmd_menu", description: "Main menu ekata yanna" },
+      { title: "🌐 Public Mode", description: "Kauruth use karanna puluwan", id: "cmd_public" },
+      { title: "🔒 Private Mode", description: "Owner witharai", id: "cmd_private" },
+      { title: "🔙 Back", description: "Main menu", id: "cmd_menu" },
     ];
   }
   await sock.sendMessage(from, {
-    text: blackBox(`┌「 ${title} 」\n│ Select karanna 👇\n│\n│ E.g: Song ekak onnam, Song eka click karanna.\n└──────────────`),
-    footer: "AKUMA-AURA-IMALKA",
-    title: title,
-    buttonText: "Tap Here! ☰",
-    sections: [{ title: title, rows }],
-    contextInfo: { externalAdReply: channelCard() }
+    viewOnceMessage: {
+      message: {
+        interactiveMessage: {
+          body: { text: `┌「 ${title} 」\n│ Select karanna 👇\n└──────────────` },
+          footer: { text: "AKUMA-AURA-IMALKA" },
+          header: { title: title, subtitle: "Tap to Select", hasMediaAttachment: false },
+          nativeFlowMessage: {
+            buttons: [{ name: "single_select", buttonParamsJson: JSON.stringify({ title: "Tap Here! ☰", sections: [{ title: title, rows }] }) }]
+          }
+        }
+      }
+    }
   }, { quoted });
 }
 
@@ -117,8 +133,8 @@ async function searchYT(query){
 async function sendFile(from, file, caption, quoted, isAudio){
   try{
     const buf = fs.readFileSync(file);
-    if(isAudio) await sock.sendMessage(from, { audio: buf, mimetype: 'audio/mpeg', fileName: 'AKUMA-Song.mp3', contextInfo: { externalAdReply: channelCard() } }, { quoted });
-    else await sock.sendMessage(from, { video: buf, caption: blackBox(caption), contextInfo: { externalAdReply: channelCard() } }, { quoted });
+    if(isAudio) await sock.sendMessage(from, { audio: buf, mimetype: 'audio/mpeg', fileName: 'AKUMA-Song.mp3' }, { quoted });
+    else await sock.sendMessage(from, { video: buf, caption: blackBox(caption) }, { quoted });
     fs.unlinkSync(file);
   }catch(e){ await sendReply(from, "Download una, eth yawanna ba una! File eka lokui.", quoted); try{fs.unlinkSync(file);}catch{} }
 }
@@ -142,7 +158,7 @@ async function start(){
       try{ await sock.updateProfileName(BOT_NAME); }catch{}
       try{
         const txt = `AKUMA-AURA-IMALKA CONNECTED SUCCESSFULLY ✅\n\nBot ON! Ultra Fast Mode ⚡\nMode: ${MODE}\nTime: ${new Date().toLocaleString('en-LK',{timeZone:'Asia/Colombo'})}\n\nChannel: ${CHANNEL_LINK}`;
-        await sock.sendMessage(OWNER_JID, { text: blackBox(txt), contextInfo: { externalAdReply: channelCard() } });
+        await sock.sendMessage(OWNER_JID, { text: blackBox(txt) });
       }catch(e){ console.log("Owner notify fail: "+e.message); }
     }
     if(connection === 'close'){
@@ -165,8 +181,17 @@ async function start(){
     const sender = msg.key.participant || from;
     const name = msg.pushName || "";
 
-    // ===== LIST CLICK EKA - MEKA THAMAI WADAGATH DE =====
-    const listId = msg.message.listResponseMessage?.singleSelectReply?.selectedRowId || msg.message.listResponseMessage?.title || "";
+    // ===== LIST CLICK EKA =====
+    let listId = "";
+    if(msg.message.listResponseMessage?.singleSelectReply?.selectedRowId){
+      listId = msg.message.listResponseMessage.singleSelectReply.selectedRowId;
+    }
+    if(msg.message.interactiveResponseMessage?.body?.paramsJson){
+      try{
+        const p = JSON.parse(msg.message.interactiveResponseMessage.body.paramsJson);
+        listId = p.id || p.selectedId || "";
+      }catch{}
+    }
     if(listId){
       if(listId.startsWith("cat_")) return sendSubMenu(from, listId, msg);
       if(listId==="cmd_menu") return sendMenu(from, msg, name);
@@ -209,7 +234,7 @@ async function start(){
         const url = `https://dummyimage.com/800x400/${bg}/${fg}&text=${encodeURIComponent(text)}`;
         const { data } = await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 });
         const file = `./logo_${Date.now()}.jpg`; fs.writeFileSync(file, Buffer.from(data));
-        await sock.sendMessage(from, { image: fs.readFileSync(file), caption: blackBox(`LOGO READY ✅\n\n"${text}"`), contextInfo: { externalAdReply: channelCard() } }, { quoted: msg });
+        await sock.sendMessage(from, { image: fs.readFileSync(file), caption: blackBox(`LOGO READY ✅\n\n"${text}"`) }, { quoted: msg });
         fs.unlinkSync(file);
       }catch{ return sendReply(from, "Logo hadanna ba una! Aye try karanna.", msg); }
       return;

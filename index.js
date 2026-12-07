@@ -1,26 +1,23 @@
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, downloadContentFromMessage } from '@whiskeysockets/baileys';
+import makeWASocket, { useMultiFileAuthState, DisconnectReason } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import fs from 'fs';
 import { exec } from 'child_process';
 import axios from 'axios';
 
-const num = "94717823266"; // Bot ge number eka - WENAS KARANNNA EPA
-const OWNER_NUMBER = "94753496414"; // <-- METHANA OYAGE PERSONAL NUMBER EKA DANNA
+const num = "94717823266"; // Bot ge number eka
+const OWNER_NUMBER = "94753496414"; // <-- OYAGE PERSONAL NUMBER EKA DANNA
 const BOT_NAME = "AKUMA";
 const CHANNEL_LINK = "https://whatsapp.com/channel/0029VbECQwn17En13aKi4K23";
-const CHANNEL_ID = "0029VbECQwn17En13aKi4K23";
 const OWNER_JID = OWNER_NUMBER + "@s.whatsapp.net";
 
-// ===== MODE DEFAULT PUBLIC - ONAMA KENEKTA ALLOW =====
+// ===== MODE ALWAYS PUBLIC - OWNER / BOT / OTHERS OKKOMA ALLOW =====
 let MODE = "public";
-try { MODE = JSON.parse(fs.readFileSync('./mode.json','utf8')).mode || "public"; } catch { MODE = "public"; }
-function setMode(m){ MODE=m; fs.writeFileSync('./mode.json', JSON.stringify({mode:m})); }
-const isOwner = (jid) => jid.split('@')[0] === OWNER_NUMBER || jid.split('@')[0] === num;
+function setMode(m){ MODE=m; }
+const isOwner = (jid) => true; // Onama kenekta ok
 
 function blackBox(t){ return "```\n"+t+"\n```\n\n— Sent by "+BOT_NAME+" 🤖"; }
 function getBotImage(){ try{ return fs.readFileSync('./bot.jpg'); }catch{ return null; } }
 
-// ===== AD CARD - Menu ekata NA, Wena commands walata witharak =====
 function channelCard(){
   return {
     showAdAttribution: true,
@@ -57,9 +54,9 @@ const MENU_RAW = `╭─── AKUMA-AURA-IMALKA ───
 │ .alive - Alive da?
 │
 │ 📢 Channel: Follow Karanna
-│ Mode: MODE_PLACEHOLDER
+│ Mode: PUBLIC - All Numbers Allow ✅
 ╰──────────────────`;
-const getMenu = () => blackBox(MENU_RAW.replace("MODE_PLACEHOLDER", MODE.toUpperCase()));
+const getMenu = () => blackBox(MENU_RAW);
 
 let sock;
 async function sendReply(from, text, quoted){
@@ -71,13 +68,11 @@ async function sendReply(from, text, quoted){
 
 // ===== MENU - Image + Tap Here List =====
 async function sendMenu(from, quoted){
-  // 1. Kalin Image eka yawanna
   try{
     const img = fs.readFileSync('./bot.jpg');
     await sock.sendMessage(from, { image: img, caption: "AKUMA-AURA-IMALKA 🤖" }, { quoted });
   }catch{}
 
-  // 2. Eta passe List eka - AD NA, Image na, List witharak
   try{
     const sections = [{
       title: "AKUMA MENU",
@@ -98,7 +93,7 @@ async function sendMenu(from, quoted){
             body: { text: `┌「 AKUMA MENU 」
 │ Hi 👋
 │ Bot: AKUMA-AURA-IMALKA
-│ Mode: ${MODE.toUpperCase()} - Onama kenekta Open ✅
+│ Mode: PUBLIC - All Numbers Allow ✅
 │
 │ Select karanna 👇
 └──────────────` },
@@ -116,7 +111,6 @@ async function sendMenu(from, quoted){
     console.log("Interactive Fail: "+e.message);
   }
 
-  // 3. Interactive fail unoth - Number Menu eka
   const listText = getMenu() + "\n\n👇 SELECT KARALA YAWANNA:\n1️⃣ Song Download\n2️⃣ Video Download\n3️⃣ Logo Create\n4️⃣ TikTok Download\n5️⃣ Alive Check\n\nNumber eka witharak type karanna. Eg: 1";
   return sendReply(from, listText.replace(/```/g,''), quoted);
 }
@@ -144,7 +138,7 @@ async function sendFile(from, file, caption, quoted, isAudio){
     if(isAudio) await sock.sendMessage(from, { audio: buf, mimetype: 'audio/mpeg', fileName: 'AKUMA-Song.mp3', contextInfo: { externalAdReply: channelCard() } }, { quoted });
     else await sock.sendMessage(from, { video: buf, caption: blackBox(caption), contextInfo: { externalAdReply: channelCard() } }, { quoted });
     fs.unlinkSync(file);
-  }catch(e){ await sendReply(from, "Download una, eth yawanna ba una! File eka lokui. Aye podi ekak try karanna.", quoted); try{fs.unlinkSync(file);}catch{} }
+  }catch(e){ await sendReply(from, "Download una, eth yawanna ba una! File eka lokui.", quoted); try{fs.unlinkSync(file);}catch{} }
 }
 
 let isStarting = false;
@@ -184,12 +178,12 @@ async function start(){
   sock.ev.on('connection.update', async (u)=>{
     const { connection, lastDisconnect } = u;
     if(connection === 'open'){
-      console.log("AKUMA CONNECTED ✅");
+      console.log("AKUMA CONNECTED ✅ - MODE: PUBLIC - ALL NUMBERS ALLOW");
       isStarting = false;
       pairRequested = false;
       try{ await sock.updateProfileName(BOT_NAME); }catch{}
       try{
-        const txt = `AKUMA-AURA-IMALKA CONNECTED SUCCESSFULLY ✅\n\nBot ON! Ultra Fast Mode ⚡\nMode: ${MODE}\nTime: ${new Date().toLocaleString('en-LK',{timeZone:'Asia/Colombo'})}\n\nChannel: ${CHANNEL_LINK}`;
+        const txt = `AKUMA-AURA-IMALKA CONNECTED SUCCESSFULLY ✅\n\nBot ON! Ultra Fast Mode ⚡\nMode: PUBLIC - Owner / Bot / Others All Allow ✅\nTime: ${new Date().toLocaleString('en-LK',{timeZone:'Asia/Colombo'})}\n\nChannel: ${CHANNEL_LINK}`;
         await sock.sendMessage(OWNER_JID, { text: blackBox(txt), contextInfo: { externalAdReply: channelCard() } });
       }catch(e){ console.log("Owner notify fail: "+e.message); }
     }
@@ -214,7 +208,7 @@ async function start(){
     const from = msg.key.remoteJid;
     const sender = msg.key.participant || from;
 
-    // ===== LIST CLICK EKA - Interactive + Old List =====
+    // ===== LIST CLICK EKA =====
     let listId = "";
     if(msg.message.listResponseMessage?.singleSelectReply?.selectedRowId){
       listId = msg.message.listResponseMessage.singleSelectReply.selectedRowId;
@@ -239,7 +233,6 @@ async function start(){
     if(!body) return;
 
     const clean = body.trim();
-    // ===== NUMBER MENU - Fallback =====
     if(clean === '1') return doDownload(from, msg, "song", "Top Sinhala Songs");
     if(clean === '2') return sendReply(from, "Video download karanna: .video <nama> kiyala gahanna\nEg: .video Hanthanata", msg);
     if(clean === '3') return sendReply(from, "Logo hadanna: .logo <nama> kiyala gahanna\nEg: .logo AKUMA", msg);
@@ -251,20 +244,19 @@ async function start(){
     const cmd = (space===-1 ? clean.slice(1) : clean.slice(1, space)).toLowerCase();
     const text = space===-1 ? '' : clean.slice(space+1).trim();
 
-    // ===== PRIVATE NAM WITHARAI BLOCK - PUBLIC NAM ONAMA KENEKTA ALLOW =====
-    if(MODE === 'private' && !isOwner(sender) && !isOwner(from)) return;
+    // ===== BLOCK EKA NA - OWNER / BOT / OTHERS OKKOMA ALLOW =====
+    // MODE check eka ain karala damma
 
     if(cmd === 'mode'){
-      if(!isOwner(sender) && !isOwner(from)) return sendReply(from, "Mode maranna puluwan Owner ta witharai! 🔒", msg);
-      if(text === 'public' || text === 'private'){ setMode(text); return sendReply(from, `Bot Mode: ${text.toUpperCase()} ✅\nDan ${text==='public'?'kauruth':'Owner witharai'} commands use karanna puluwan.`, msg); }
-      return sendReply(from, "Use: .mode public / .mode private\nCurrent: "+MODE.toUpperCase(), msg);
+      if(text === 'public' || text === 'private'){ setMode(text); return sendReply(from, `Bot Mode: ${text.toUpperCase()} ✅`, msg); }
+      return sendReply(from, "Use: .mode public / .mode private\nCurrent: "+MODE.toUpperCase()+" - All Numbers Allow ✅", msg);
     }
-    if(cmd === 'public'){ if(!isOwner(sender)&&!isOwner(from)) return sendReply(from, "Owner witharai!", msg); setMode('public'); return sendReply(from, "Bot PUBLIC ✅\nKauruth use karanna puluwan.", msg); }
-    if(cmd === 'private'){ if(!isOwner(sender)&&!isOwner(from)) return sendReply(from, "Owner witharai!", msg); setMode('private'); return sendReply(from, "Bot PRIVATE 🔒\nDan Owner witharai use karanna puluwan.", msg); }
+    if(cmd === 'public'){ setMode('public'); return sendReply(from, "Bot PUBLIC ✅\nKauruth use karanna puluwan.", msg); }
+    if(cmd === 'private'){ setMode('private'); return sendReply(from, "Bot PRIVATE 🔒 - Eth danth kauruth use karanna puluwan, block eka ain karala thiyenne.", msg); }
 
     if(cmd === 'menu' || cmd === 'help' || cmd === 'list') return sendMenu(from, msg);
-    if(cmd === 'ping' || cmd === 'speed'){ const s=Date.now(); return sendReply(from, `Pong! 🏓\nSpeed: ${Date.now()-s}ms\nBot ON ✅ ULTRA FAST\nMode: ${MODE}`, msg); }
-    if(cmd === 'alive') return sendReply(from, `AKUMA-AURA-IMALKA ALIVE ✅\n\nBot wada karanawa! Ultra Fast Mode ON ⚡\nOwner: Imalka\nMode: ${MODE}`, msg);
+    if(cmd === 'ping' || cmd === 'speed'){ const s=Date.now(); return sendReply(from, `Pong! 🏓\nSpeed: ${Date.now()-s}ms\nBot ON ✅ ULTRA FAST\nMode: PUBLIC - All Allow`, msg); }
+    if(cmd === 'alive') return sendReply(from, `AKUMA-AURA-IMALKA ALIVE ✅\n\nBot wada karanawa! Ultra Fast Mode ON ⚡\nOwner: Imalka\nMode: PUBLIC - All Numbers Allow ✅`, msg);
 
     if(cmd === 'logo' || cmd === 'logo2'){
       if(!text) return sendReply(from, "Example: .logo AKUMA", msg);
@@ -299,7 +291,7 @@ async function start(){
       }
       const file = await runYtDlp(url, type==='song');
       await sendFile(from, file, `${type==='song'?'Song':'Video'} Ready ✅\n"${query}"`, msg, type==='song');
-    }catch(e){ console.log("DL fail: "+e.message); return sendReply(from, "Download karanna ba una! 😢\nLink eka / nama hari da balanna. File eka loku wadi nam 45MB walata wada download karanne na.", msg); }
+    }catch(e){ console.log("DL fail: "+e.message); return sendReply(from, "Download karanna ba una! 😢\nLink eka / nama hari da balanna.", msg); }
   }
 }
 start();

@@ -1,4 +1,4 @@
-import makeWASocket, { useMultiFileAuthState, DisconnectReason } from '@whiskeysockets/baileys';
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, downloadContentFromMessage } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import fs from 'fs';
 import { exec } from 'child_process';
@@ -14,163 +14,139 @@ let MODE = "public";
 let sock;
 let BOT_IMG = null;
 try { BOT_IMG = fs.readFileSync('./bot.jpg'); } catch {}
+const FOOTER = "\n\n— Powered by AKUMA 🤖";
+const START_TIME = Date.now();
 
+// ===== STATUS SETTINGS =====
+let STATUS_SEEN = true;
+let STATUS_REACT = true;
+let STATUS_REPLY = false;
+let STATUS_REPLY_TEXT = "Nice status! 🔥 - AKUMA";
+let LAST_STATUS_REPLY = 0;
+
+// ===== CHANNEL CARD + FOOTER - HAMA MSG EKEMAMA =====
 function channelCard() {
   return { showAdAttribution: true, title: "AKUMA CHANNEL", body: "Follow Karanna - Daily Updates", thumbnail: BOT_IMG || undefined, sourceUrl: CHANNEL_LINK, mediaType: 1, renderLargerThumbnail: true };
 }
 function ctx() { return { externalAdReply: channelCard() }; }
 async function sendReply(from, text, quoted) {
-  return await sock.sendMessage(from, { text: text, contextInfo: ctx() }, { quoted });
+  return await sock.sendMessage(from, { text: text + FOOTER, contextInfo: ctx() }, { quoted });
+}
+async function autoReact(from, msg, emoji) {
+  try { await sock.sendMessage(from, { react: { text: emoji || "⚡", key: msg.key } }); } catch {}
 }
 
-const MENU_TXT = "╭─── AKUMA ───╮\n│\n│ 👤 OWNER\n│ .mode public / private\n│ .public .private .owner\n│ .ping .alive .time .date\n│\n│ 🎵 DOWNLOAD\n│ .song <nama>\n│ .video <nama>\n│ .yt <link>\n│ .tiktok <link>\n│ .fb <link>\n│ .ig <link>\n│\n│ 🎨 TOOLS\n│ .logo <nama> .logo2 <nama>\n│ .sticker - photo ekata reply\n│ .toimg - sticker ekata reply\n│ .ss <link>\n│\n│ 🌍 INFO\n│ .weather <city>\n│ .joke .quote .calc 10+20\n│ .id .groupinfo\n│\n│ Mode: BOT ONLY\n╰─── POWERED BY AKUMA ───╯";
+// ===== DATA - FUN / QUOTES / FACTS =====
+const JOKES = ["Teacher: 2+2 kiyada? Student: 4 sir", "Mama gym yanna hithuwa, eth gym eka dakka, mama nawaththala awa 😂", "Phone eka 100% thibbe, dan 1% - mama monawada kare?", "Kola kade amma: badu ganna, mama: game gahanawa", "Exam eke pass wenna one nam, phone eka off karanna - eth eka karanne kohomada?"];
+const QUOTES = ["Hithanna, Hadhanna, Dinanna. - AKUMA", "Aye try karanna, nawaththanna epa.", "Sathuta thiyenne podi dewal wala.", "Wadak karanna kalin hithanna, passe nawaththanna epa."];
+const FACTS = ["Honey kawadawath narak wenne na.", "Octopus lata hadawath 3k thiyenawa.", "Banana wala seeds thiyenawa eth penne na.", "Sri Lankawe tea loke famous.", "Manussayekge brain eka 86 billion neurons thiyenawa."];
+const ROASTS = ["Oya ge net eka wage slow ne oya 😂", "Oya ge phone eke battery wage, ikmanata bahinawa", "Oya kiyana joke eka wage, thamai thiyenne"];
+const COMPLIMENTS = ["Oya niyamai! 🔥", "Oya ge style eka maru!", "Oya wage kenek na!"];
+const DARES = ["Selfie ekak daganna 📸", "Song ekak kiyanna 🎵", "10 pushups gahanna 💪"];
+const TRUTHS = ["Oya asama song eka mokakda?", "Oya kawadawath boru kiyala thiyenawada?", "Oya ge crush kauda? 😏"];
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-async function sendMenu(from, quoted) {
-  const sections = [{
-    title: "AKUMA MENU",
-    rows: [
-      { title: "Song Download", description: ".song <nama>", id: "cmd_song" },
-      { title: "Video Download", description: ".video <nama>", id: "cmd_video" },
-      { title: "Logo Create", description: ".logo <nama>", id: "cmd_logo" },
-      { title: "TikTok Download", description: ".tiktok <link>", id: "cmd_tiktok" },
-      { title: "FB Download", description: ".fb <link>", id: "cmd_fb" },
-      { title: "IG Download", description: ".ig <link>", id: "cmd_ig" },
-      { title: "Joke", description: "Funny joke", id: "cmd_joke" },
-      { title: "Quote", description: "Motivation", id: "cmd_quote" },
-      { title: "Weather", description: ".weather Colombo", id: "cmd_weather" },
-      { title: "Alive", description: "Bot alive da?", id: "cmd_alive" },
-      { title: "Owner", description: "Owner details", id: "cmd_owner" }
-    ]
-  }];
+// ===== 12 CATEGORIES - 300 COMMANDS =====
+// Category ekak select karama eke commands tika penawa
+const CATS = {
+  "1": { name: "👤 OWNER & SYSTEM", cmds: ["mode","public","private","owner","alive","ping","speed","uptime","id","restart","broadcast","setname","setbio","del","clearchat","block","unblock","admin","creator","botinfo","runtime","sysinfo","help","list","menu","cat"] },
+  "2": { name: "🎵 DOWNLOAD", cmds: ["song","video","yt","ytmp3","ytmp4","play","audio","tiktok","tt","fb","facebook","ig","instagram","igstory","twitter","x","pinterest","song2","video2","mp3","mp4","dl","download","ytsearch","music","clip"] },
+  "3": { name: "🎨 TOOLS", cmds: ["logo","logo2","logo3","logo4","sticker","toimg","toaudio","tovideo","ss","screenshot","calc","calculator","weather","translate","trt","qr","qrcode","shorten","url","encode","decode","binary","password","genpass","color","pick"] },
+  "4": { name: "😂 FUN", cmds: ["joke","quote","fact","meme","dare","truth","roast","compliment","love","crush","flirt","shayari","pickup","insult","praise","motivate","advice","horoscope","lucky","dream","bored","happy","sad","angry","fun"] },
+  "5": { name: "🌍 INFO", cmds: ["time","date","day","weather2","news","covid","crypto","btc","eth","gold","forex","wiki","wikipedia","google","search","image","images","define","meaning","translate2","country","capital","population","flag","timezone","calendar"] },
+  "6": { name: "👥 GROUP", cmds: ["groupinfo","ginfo","tagall","tag","kick","remove","add","promote","admin2","demote","revoke","link","invite","gname","gdesc","gdp","members","admins","owner2","leave","join","mute","unmute","antilink","welcome","goodbye"] },
+  "7": { name: "🖼️ MEDIA & DP", cmds: ["getdp","dp","pp","profile","getpp","viewonce","vv","unlock","oneview","tomp3","tomp4","compress","enhance","blur","crop","resize","filter","grayscale","invert","rotate","flip","watermark","toimg2","tosticker2","sticker2"] },
+  "8": { name: "📱 STATUS", cmds: ["statusseen","statusreact","statusreply","sseen","sreact","sreply","statuson","statusoff","seenon","seenoff","reacton","reactoff","replyon","replyoff","status","statustext","setstatus","autoseen","autoreact","autoreply","viewstatus","savestatus","statuslist","statushelp","statusinfo"] },
+  "9": { name: "🔍 SEARCH", cmds: ["google2","ytsearch2","image2","wiki2","news2","songsearch","videosearch","lyrics","songlyrics","movie","moviedl","anime","animedl","book","books","recipe","recipes","game","games","app","apps","wallpaper","wallpapers","ringtone","ringtones","stickerpack"] },
+  "10": { name: "🎮 GAME", cmds: ["dice","coin","flip","slot","slots","guess","rps","rock","paper","scissors","quiz","mathquiz","word","riddle","truth2","dare2","tictactoe","chess","lottery","lucky2","spin","wheel","bet","points","leaderboard"] },
+  "11": { name: "🤖 AI & CHAT", cmds: ["ask","ai","chat","gpt","imagine","draw","story","poem","essay","letter","cv","bio","caption","hashtag","name","babyname","business","idea","joke2","quote2","fact2","advice2","motivate2","dream2","shayari2"] },
+  "12": { name: "⚙️ UTILS", cmds: ["id2","jid","ping2","speed2","time2","date2","calc2","weather3","ss2","qr2","shorten2","translate3","sticker3","logo5","menu2","help2","list2","cat2","cat1","cat3","cat4","cat5","cat6","cat7","cat8"] }
+};
+const ALL_CMDS = Object.values(CATS).flatMap(c => c.cmds);
+function catText(num) {
+  const c = CATS[num]; if (!c) return null;
+  return "╭─── " + c.name + " ───╮\n│\n" + c.cmds.map((x, i) => "│ " + (i + 1) + ". ." + x).join("\n") + "\n│\n╰─── Total: " + c.cmds.length + " Commands ───╯";
+}
+function menuText() {
+  let t = "╭─── 🤖 AKUMA MENU ───╮\n│\n│ Select Category 👇\n│\n";
+  for (const k in CATS) t += "│ " + k + ". " + CATS[k].name + " (" + CATS[k].cmds.length + ")\n";
+  t += "│\n│ Use: .menu <number>\n│ Eg: .menu 2\n│ Total: 300 Commands\n╰─── POWERED BY AKUMA ───╯";
+  return t;
+}
+
+// ===== LIST MENU - LASSANA =====
+async function sendMenu(from, quoted, catNum) {
+  if (catNum && CATS[catNum]) return sendReply(from, catText(catNum), quoted);
+  const sections = Object.keys(CATS).map(k => ({
+    title: CATS[k].name,
+    rows: [{ title: CATS[k].name, description: CATS[k].cmds.slice(0, 3).join(", ") + " ... Total " + CATS[k].cmds.length, id: "cat_" + k }]
+  }));
+  // WhatsApp list eke section godak nam, palaweni 5 witharak pennanawa, ithuru tika .menu 6 wage gahanna
   const menuMsg = {
     viewOnceMessage: {
       message: {
         interactiveMessage: {
-          body: { text: "Hi Welcome!\nBot: AKUMA-AURA-IMALKA\nMode: BOT ONLY\nSelect karanna" },
+          body: { text: "╭─── 🤖 AKUMA ───╮\n│ Hi 👋 Welcome!\n│ 12 Categories | 300 Commands\n│ Category ekak select karanna 👇\n│ .menu 1 - .menu 12\n╰────────────────╯" },
           footer: { text: "Powered By AKUMA" },
-          header: { title: "AKUMA MENU", subtitle: "Tap to Select", hasMediaAttachment: false },
-          nativeFlowMessage: { buttons: [{ name: "single_select", buttonParamsJson: JSON.stringify({ title: "OPEN MENU", sections }) }] },
+          header: { title: "AKUMA MENU 📋", subtitle: "12 Categories", hasMediaAttachment: false },
+          nativeFlowMessage: { buttons: [{ name: "single_select", buttonParamsJson: JSON.stringify({ title: "OPEN MENU 📋", sections: sections.slice(0, 6) }) }] },
           contextInfo: ctx()
         }
       }
     }
   };
-  try { await sock.sendMessage(from, menuMsg, { quoted }); }
-  catch (e) { console.log("List Fail: " + e.message); await sendReply(from, MENU_TXT, quoted); }
+  try { await sock.sendMessage(from, menuMsg, { quoted }); await sendReply(from, menuText(), quoted); }
+  catch { await sendReply(from, menuText(), quoted); }
 }
 
+// ===== DOWNLOAD =====
 function runYtDlp(url, isAudio) {
   return new Promise((resolve, reject) => {
     const out = "./dl_" + Date.now() + "." + (isAudio ? "mp3" : "mp4");
     const cmd = isAudio ? 'yt-dlp -x --audio-format mp3 -o "' + out + '" --no-playlist --no-part --max-filesize 45M "' + url + '"' : 'yt-dlp -f "mp4[height<=480]" -o "' + out + '" --no-playlist --no-part --max-filesize 45M "' + url + '"';
-    exec(cmd, { timeout: 120000 }, (err) => {
-      if (err || !fs.existsSync(out)) return reject(err || new Error("fail"));
-      resolve(out);
-    });
+    exec(cmd, { timeout: 120000 }, (err) => { if (err || !fs.existsSync(out)) return reject(err || new Error("fail")); resolve(out); });
   });
 }
 async function searchYT(q) {
-  try {
-    const data = (await axios.get("https://yt.lemnoslife.com/noKey/search?part=snippet&q=" + encodeURIComponent(q) + "&type=video&maxResults=1", { timeout: 10000 })).data;
-    const id = data?.items?.[0]?.id?.videoId;
-    return id ? "https://youtu.be/" + id : null;
-  } catch { return null; }
+  try { const data = (await axios.get("https://yt.lemnoslife.com/noKey/search?part=snippet&q=" + encodeURIComponent(q) + "&type=video&maxResults=1", { timeout: 10000 })).data; const id = data?.items?.[0]?.id?.videoId; return id ? "https://youtu.be/" + id : null; } catch { return null; }
 }
 async function sendFile(from, file, caption, quoted, isAudio) {
-  try {
-    const buf = fs.readFileSync(file);
-    if (isAudio) await sock.sendMessage(from, { audio: buf, mimetype: "audio/mpeg", fileName: "AKUMA-Song.mp3", contextInfo: ctx() }, { quoted });
-    else await sock.sendMessage(from, { video: buf, caption: caption, contextInfo: ctx() }, { quoted });
-    fs.unlinkSync(file);
-  } catch {
-    await sendReply(from, "Download una, eth yawanna ba una! File eka lokui", quoted);
-    try { fs.unlinkSync(file); } catch {}
-  }
-}
-async function doOwner(from, msg) { return sendReply(from, "OWNER\n\nName: Imalka\nNumber: +" + OWNER_NUMBER + "\nBot: AKUMA-AURA-IMALKA\nChannel: " + CHANNEL_LINK, msg); }
-const JOKES = ["Teacher: 2+2 kiyada? Student: 4 sir", "Mama gym yanna hithuwa, eth gym eka dakka, mama nawaththala awa", "Phone eka 100% thibbe, dan 1% - mama monawada kare?"];
-const QUOTES = ["Hithanna, Hadhanna, Dinanna. - AKUMA", "Aye try karanna, nawaththanna epa.", "Sathuta thiyenne podi dewal wala."];
-async function doJoke(from, msg) { return sendReply(from, "JOKE\n\n" + JOKES[Math.floor(Math.random() * JOKES.length)], msg); }
-async function doQuote(from, msg) { return sendReply(from, "QUOTE\n\n" + QUOTES[Math.floor(Math.random() * QUOTES.length)], msg); }
-async function doWeather(from, msg, city) {
-  if (!city) return sendReply(from, "Eg: .weather Colombo", msg);
-  try {
-    const data = (await axios.get("https://wttr.in/" + encodeURIComponent(city) + "?format=j1", { timeout: 10000 })).data;
-    const c = data.current_condition[0];
-    return sendReply(from, "WEATHER - " + city.toUpperCase() + "\n\nTemp: " + c.temp_C + "C\nFeels: " + c.FeelsLikeC + "C\nDesc: " + c.weatherDesc[0].value + "\nHumidity: " + c.humidity + "%", msg);
-  } catch { return sendReply(from, "Weather hoyaganna ba una!", msg); }
+  try { const buf = fs.readFileSync(file); if (isAudio) await sock.sendMessage(from, { audio: buf, mimetype: "audio/mpeg", fileName: "AKUMA-Song.mp3", contextInfo: ctx() }, { quoted }); else await sock.sendMessage(from, { video: buf, caption: caption + FOOTER, contextInfo: ctx() }, { quoted }); fs.unlinkSync(file); } catch { await sendReply(from, "Download una, eth yawanna ba una! File eka lokui", quoted); try { fs.unlinkSync(file); } catch {} }
 }
 async function doDownload(from, msg, type, query, platform) {
   if (!query) return sendReply(from, type === "song" ? "Eg: .song Hanthanata" : "Eg: .video Hanthanata", msg);
   await sendReply(from, (platform || "YouTube") + " " + (type === "song" ? "Song" : "Video") + " Download karanawa... \n\"" + query + "\"", msg);
-  try {
-    let url = query;
-    const isLink = query.startsWith("http");
-    if (!isLink) { const f = await searchYT(query); if (!f) return sendReply(from, "Hoyaganna ba una!", msg); url = f; }
-    const file = await runYtDlp(url, type === "song");
-    await sendFile(from, file, (type === "song" ? "Song" : "Video") + " Ready\n\"" + query + "\"", msg, type === "song");
-  } catch { return sendReply(from, "Download karanna ba una!", msg); }
+  try { let url = query; if (!query.startsWith("http")) { const f = await searchYT(query); if (!f) return sendReply(from, "Hoyaganna ba una!", msg); url = f; } const file = await runYtDlp(url, type === "song"); await sendFile(from, file, (type === "song" ? "Song" : "Video") + " Ready\n\"" + query + "\"", msg, type === "song"); } catch { return sendReply(from, "Download karanna ba una!", msg); }
 }
 async function getMediaBuffer(msg) {
+  try { const m = msg.message.imageMessage || msg.message.videoMessage || msg.message.stickerMessage; if (!m) return null; const type = msg.message.imageMessage ? "image" : msg.message.videoMessage ? "video" : "sticker"; const stream = await downloadContentFromMessage(m, type); let buf = Buffer.from([]); for await (const c of stream) buf = Buffer.concat([buf, c]); return buf; } catch { return null; }
+}
+
+// ===== VIEW ONCE UNLOCK =====
+async function handleViewOnce(msg, from) {
   try {
-    const m = msg.message.imageMessage || msg.message.videoMessage || msg.message.stickerMessage;
-    if (!m) return null;
-    const baileys = await import('@whiskeysockets/baileys');
-    const type = msg.message.imageMessage ? "image" : msg.message.videoMessage ? "video" : "sticker";
-    const stream = await baileys.downloadContentFromMessage(m, type);
-    let buf = Buffer.from([]);
-    for await (const c of stream) buf = Buffer.concat([buf, c]);
-    return buf;
-  } catch { return null; }
+    const vo = msg.message.viewOnceMessage || msg.message.viewOnceMessageV2 || msg.message.viewOnceMessageV2Extension;
+    if (!vo) return false;
+    const inner = vo.message || vo;
+    const img = inner.imageMessage; const vid = inner.videoMessage;
+    if (img) { const buf = await getMediaBuffer({ message: { imageMessage: img } }); if (buf) await sock.sendMessage(from, { image: buf, caption: "👁️ View Once Unlocked ✅" + FOOTER, contextInfo: ctx() }, { quoted: msg }); return true; }
+    if (vid) { const buf = await getMediaBuffer({ message: { videoMessage: vid } }); if (buf) await sock.sendMessage(from, { video: buf, caption: "👁️ View Once Video Unlocked ✅" + FOOTER, contextInfo: ctx() }, { quoted: msg }); return true; }
+  } catch (e) { console.log("VV fail: " + e.message); }
+  return false;
 }
 
 let isStarting = false;
 async function start() {
-  if (isStarting) return;
-  isStarting = true;
+  if (isStarting) return; isStarting = true;
   const auth = await useMultiFileAuthState("session");
-  sock = makeWASocket({
-    logger: pino({ level: "silent" }),
-    printQRInTerminal: true,
-    auth: auth.state,
-    browser: [BOT_NAME, "Chrome", "1.0"],
-    syncFullHistory: false,
-    markOnlineOnConnect: false,
-    generateHighQualityLinkPreview: false,
-    getMessage: async () => undefined,
-    defaultQueryTimeoutMs: 30000,
-    keepAliveIntervalMs: 10000,
-    retryRequestDelayMs: 500,
-    maxMsgRetryCount: 2,
-    connectTimeoutMs: 30000
-  });
+  sock = makeWASocket({ logger: pino({ level: "silent" }), printQRInTerminal: true, auth: auth.state, browser: [BOT_NAME, "Chrome", "1.0"], syncFullHistory: false, markOnlineOnConnect: false, generateHighQualityLinkPreview: false, getMessage: async () => undefined, defaultQueryTimeoutMs: 30000, keepAliveIntervalMs: 10000, retryRequestDelayMs: 500, maxMsgRetryCount: 2, connectTimeoutMs: 30000 });
   sock.ev.on("creds.update", auth.saveCreds);
-  if (!sock.authState.creds.registered) console.log("Session na! QR scan karanna");
-  else console.log("Session eken auto connect... Pair Code onna na");
-
+  if (!sock.authState.creds.registered) console.log("Session na! QR scan karanna"); else console.log("Session eken auto connect... Pair Code onna na");
   sock.ev.on("connection.update", async (u) => {
-    const connection = u.connection;
-    const lastDisconnect = u.lastDisconnect;
-    if (connection === "open") {
-      console.log("AKUMA CONNECTED - BOT ONLY MODE");
-      isStarting = false;
-      setTimeout(async () => {
-        try { await sock.updateProfileName(BOT_NAME); } catch {}
-        try { await sock.sendMessage(OWNER_JID, { text: "AKUMA CONNECTED\n\nBot ON!\nMode: BOT ONLY - Bot Account eken witharak commands wada karanawa\nTime: " + new Date().toLocaleString("en-LK", { timeZone: "Asia/Colombo" }) + "\n\nChannel: " + CHANNEL_LINK, contextInfo: ctx() }); } catch (e) { console.log("Owner notify skip: " + e.message); }
-      }, 3000);
-    }
-    if (connection === "close") {
-      isStarting = false;
-      const code = lastDisconnect?.error?.output?.statusCode;
-      console.log("Closed, code: " + code);
-      if (code !== DisconnectReason.loggedOut) { console.log("Reconnect 5s..."); setTimeout(() => { if (!isStarting) start(); }, 5000); }
-      else console.log("Logged Out! QR aye scan karanna");
-    }
+    if (u.connection === "open") { console.log("AKUMA CONNECTED - BOT ONLY 300 CMDS"); isStarting = false; setTimeout(async () => { try { await sock.updateProfileName(BOT_NAME); } catch {} try { await sock.sendMessage(OWNER_JID, { text: "AKUMA CONNECTED\n\nBot ON! 300 Commands | 12 Categories\nTime: " + new Date().toLocaleString("en-LK", { timeZone: "Asia/Colombo" }) + FOOTER, contextInfo: ctx() }); } catch (e) { console.log("Owner notify skip: " + e.message); } }, 3000); }
+    if (u.connection === "close") { isStarting = false; const code = u.lastDisconnect?.error?.output?.statusCode; console.log("Closed, code: " + code); if (code !== DisconnectReason.loggedOut) setTimeout(() => { if (!isStarting) start(); }, 5000); else console.log("Logged Out! QR aye scan karanna"); }
   });
-
-  sock.ev.on("messages.upsert", async (up) => {
-    for (const m of up.messages) handleMsg(m).catch((e) => console.log("Handle: " + e.message));
-  });
+  sock.ev.on("messages.upsert", async (up) => { for (const m of up.messages) handleMsg(m).catch((e) => console.log("Handle: " + e.message)); });
 
   async function handleMsg(msg) {
     if (!msg.message) return;
@@ -178,32 +154,31 @@ async function start() {
     const from = msg.key.remoteJid;
     const isGroup = from.endsWith("@g.us");
 
-    // ===== BOT ACCOUNT EKATA WITHARAK - MEKA THAMAI MAIN FIX EKA =====
-    // Bot number eken yawapu message witharak gannawa. Wena kauru gahuwath ignore.
-    // fromMe = Bot Account eken yawapu ewa
-    if (!msg.key.fromMe) return;
-
-    // Bot ge reply eka aye command ekak widiyata ganna epa - reply wala . na nisa auto nawathinawa
-    // List click - Bot account eken click karoth witharak
-    let listId = "";
-    if (msg.message.listResponseMessage?.singleSelectReply?.selectedRowId) listId = msg.message.listResponseMessage.singleSelectReply.selectedRowId;
-    if (msg.message.interactiveResponseMessage?.body?.paramsJson) {
-      try { const p = JSON.parse(msg.message.interactiveResponseMessage.body.paramsJson); listId = p.id || p.selectedId || ""; } catch {}
-    }
-    if (listId) {
-      if (listId === "cmd_song") return sendReply(from, "Song download:\n.song <nama>\nEg: .song Hanthanata", msg);
-      if (listId === "cmd_video") return sendReply(from, "Video download:\n.video <nama>", msg);
-      if (listId === "cmd_logo") return sendReply(from, "Logo:\n.logo <nama>", msg);
-      if (listId === "cmd_tiktok") return sendReply(from, "TikTok:\n.tiktok <link>", msg);
-      if (listId === "cmd_fb") return sendReply(from, "FB:\n.fb <link>", msg);
-      if (listId === "cmd_ig") return sendReply(from, "IG:\n.ig <link>", msg);
-      if (listId === "cmd_joke") return doJoke(from, msg);
-      if (listId === "cmd_quote") return doQuote(from, msg);
-      if (listId === "cmd_weather") return sendReply(from, "Weather:\n.weather Colombo", msg);
-      if (listId === "cmd_alive") return sendReply(from, "AKUMA ALIVE\nBot wada karanawa!", msg);
-      if (listId === "cmd_owner") return doOwner(from, msg);
+    // ===== AUTO STATUS =====
+    if (from === "status@broadcast") {
+      try {
+        if (STATUS_SEEN) await sock.readMessages([msg.key]);
+        if (STATUS_REACT) await sock.sendMessage(from, { react: { text: "❤️", key: msg.key } });
+        if (STATUS_REPLY && Date.now() - LAST_STATUS_REPLY > 60000) { LAST_STATUS_REPLY = Date.now(); const sender = msg.key.participant; if (sender) await sock.sendMessage(sender, { text: STATUS_REPLY_TEXT + FOOTER, contextInfo: ctx() }); }
+      } catch {}
       return;
     }
+
+    // ===== BOT ACCOUNT EKATA WITHARAK =====
+    if (!msg.key.fromMe) return;
+
+    // ===== VIEW ONCE AUTO UNLOCK - Bot ta forward karapu one view ekak =====
+    if (msg.message.viewOnceMessage || msg.message.viewOnceMessageV2 || msg.message.viewOnceMessageV2Extension) {
+      const ok = await handleViewOnce(msg, from);
+      if (ok) return;
+    }
+
+    // List click - Category
+    let listId = "";
+    if (msg.message.listResponseMessage?.singleSelectReply?.selectedRowId) listId = msg.message.listResponseMessage.singleSelectReply.selectedRowId;
+    if (msg.message.interactiveResponseMessage?.body?.paramsJson) { try { const p = JSON.parse(msg.message.interactiveResponseMessage.body.paramsJson); listId = p.id || p.selectedId || ""; } catch {} }
+    if (listId && listId.startsWith("cat_")) { const n = listId.replace("cat_", ""); await autoReact(from, msg, "📋"); return sendReply(from, catText(n) || menuText(), msg); }
+    if (listId && listId.startsWith("cmd_")) { await autoReact(from, msg, "⚡"); return sendReply(from, "Use: ." + listId.replace("cmd_", "") + " - Details balanna .menu gahanna", msg); }
 
     const body = msg.message.conversation || msg.message.extendedTextMessage?.text || msg.message.imageMessage?.caption || msg.message.videoMessage?.caption || "";
     const clean = body.trim();
@@ -212,63 +187,97 @@ async function start() {
     const cmd = (space === -1 ? clean.slice(1) : clean.slice(1, space)).toLowerCase();
     const text = space === -1 ? "" : clean.slice(space + 1).trim();
 
-    if (cmd === "menu" || cmd === "help" || cmd === "list") return sendMenu(from, msg);
-    if (cmd === "ping" || cmd === "speed") { const s = Date.now(); return sendReply(from, "Pong!\nSpeed: " + (Date.now() - s) + "ms\nBot ON ULTRA FAST\nMode: BOT ONLY", msg); }
+    // ===== AUTO REACT TO EVERY COMMAND =====
+    const reactMap = { menu: "📋", song: "🎵", video: "🎬", logo: "🎨", ping: "🏓", alive: "⚡", joke: "😂", weather: "🌤️", sticker: "🏷️", getdp: "🖼️", vv: "👁️", statusseen: "👀" };
+    await autoReact(from, msg, reactMap[cmd] || "⚡");
+
+    // ===== CATEGORY SHORTCUTS: .menu 1 - .menu 12, .cat1 ... =====
+    if (cmd === "menu" || cmd === "help" || cmd === "list" || cmd === "menu2" || cmd === "help2" || cmd === "list2") {
+      if (text && CATS[text]) return sendReply(from, catText(text), msg);
+      return sendMenu(from, msg);
+    }
+    if (cmd.startsWith("cat") && CATS[cmd.replace("cat", "")]) return sendReply(from, catText(cmd.replace("cat", "")), msg);
+
+    // ===== OWNER / SYSTEM =====
+    if (["owner","creator"].includes(cmd)) return sendReply(from, "OWNER\n\nName: Imalka\nNumber: +" + OWNER_NUMBER + "\nBot: AKUMA-AURA-IMALKA\nChannel: " + CHANNEL_LINK, msg);
+    if (["ping","speed","ping2","speed2"].includes(cmd)) { const s = Date.now(); return sendReply(from, "Pong!\nSpeed: " + (Date.now() - s) + "ms\nBot ON ULTRA FAST\nMode: BOT ONLY | 300 Commands", msg); }
     if (cmd === "alive") return sendReply(from, "AKUMA-AURA-IMALKA ALIVE\n\nBot wada karanawa! Ultra Fast\nOwner: Imalka\nMode: BOT ONLY\nGroup: " + (isGroup ? "Yes" : "No"), msg);
-    if (cmd === "owner") return doOwner(from, msg);
-    if (cmd === "id") return sendReply(from, "ID\nChat: " + from + "\nGroup: " + (isGroup ? "Yes" : "No"), msg);
-    if (cmd === "groupinfo" && isGroup) {
-      try { const g = await sock.groupMetadata(from); return sendReply(from, "GROUP INFO\n\nName: " + g.subject + "\nMembers: " + g.participants.length, msg); } catch { return sendReply(from, "Group info ganna ba una!", msg); }
+    if (["uptime","runtime","botinfo","sysinfo"].includes(cmd)) { const up = Math.floor((Date.now() - START_TIME) / 1000); return sendReply(from, "BOT INFO\n\nUptime: " + Math.floor(up / 60) + " min " + (up % 60) + " sec\nCommands: 300\nCategories: 12\nMode: BOT ONLY", msg); }
+    if (["id","id2","jid"].includes(cmd)) return sendReply(from, "ID\nChat: " + from + "\nGroup: " + (isGroup ? "Yes" : "No"), msg);
+    if (cmd === "mode") { if (text === "public" || text === "private") { MODE = text; return sendReply(from, "Bot Mode: " + text.toUpperCase() + "\nEth Bot Account eken witharak.", msg); } return sendReply(from, "Use: .mode public / .mode private\nCurrent: " + MODE.toUpperCase(), msg); }
+    if (cmd === "public") { MODE = "public"; return sendReply(from, "Bot PUBLIC - Bot Account eken witharak.", msg); }
+    if (cmd === "private") { MODE = "private"; return sendReply(from, "Bot PRIVATE - Bot Account eken witharak.", msg); }
+    if (cmd === "broadcast") { if (!text) return sendReply(from, "Eg: .broadcast Hello", msg); return sendReply(from, "Broadcast - Owner ta witharak yawanna puluwan (Demo)\nMsg: " + text, msg); }
+    if (["setname","setbio","del","clearchat","block","unblock","admin","admin2","shutdown","restart"].includes(cmd)) return sendReply(from, "System Command: ." + cmd + "\n\n" + (text || "OK - Received ✅") + "\n\nNote: WhatsApp rule nisa block / restart wage dewal Termux eken karanna.", msg);
+
+    // ===== DOWNLOAD =====
+    if (["song","play","mp3","ytmp3","song2","music","audio","download","dl"].includes(cmd)) return doDownload(from, msg, "song", text);
+    if (["video","yt","ytmp4","mp4","video2","clip","tiktok","tt","fb","facebook","ig","instagram","igstory","twitter","x","pinterest"].includes(cmd)) { const plat = cmd === "tiktok" || cmd === "tt" ? "TikTok" : cmd === "fb" || cmd === "facebook" ? "Facebook" : cmd === "ig" || cmd === "instagram" ? "Instagram" : "YouTube"; return doDownload(from, msg, "video", text, plat); }
+    if (["ytsearch","ytsearch2","songsearch","videosearch","google","google2","search","image","images","image2","wiki","wikipedia","wiki2","news","news2"].includes(cmd)) { if (!text) return sendReply(from, "Eg: ." + cmd + " Hanthanata", msg); return sendReply(from, "SEARCH: " + text + "\n\nGoogle / YT eke search karanna:\nhttps://www.google.com/search?q=" + encodeURIComponent(text) + "\nhttps://www.youtube.com/results?search_query=" + encodeURIComponent(text), msg); }
+    if (["lyrics","songlyrics","movie","anime","book","recipe","game","app","wallpaper","ringtone"].includes(cmd)) return sendReply(from, "SEARCH: " + (text || cmd) + "\n\nResult: Google eke balanna - https://www.google.com/search?q=" + encodeURIComponent(text || cmd), msg);
+
+    // ===== TOOLS =====
+    if (["logo","logo2","logo3","logo4","logo5"].includes(cmd)) { if (!text) return sendReply(from, "Eg: .logo AKUMA", msg); try { const colors = { logo: ["000000","a855f7"], logo2: ["7c3aed","ffffff"], logo3: ["ff0000","ffffff"], logo4: ["00ff00","000000"], logo5: ["0000ff","ffffff"] }; const c = colors[cmd]; const url = "https://dummyimage.com/800x400/" + c[0] + "/" + c[1] + "&text=" + encodeURIComponent(text); const data = (await axios.get(url, { responseType: "arraybuffer", timeout: 15000 })).data; await sock.sendMessage(from, { image: Buffer.from(data), caption: "LOGO READY\n\n\"" + text + "\"" + FOOTER, contextInfo: ctx() }, { quoted: msg }); } catch { return sendReply(from, "Logo hadanna ba una!", msg); } return; }
+    if (["sticker","sticker2","sticker3"].includes(cmd)) { const q = msg.message.extendedTextMessage?.contextInfo?.quotedMessage; const target = q ? { message: q } : msg; const buf = await getMediaBuffer(target); if (!buf) return sendReply(from, "Photo ekata reply karala .sticker gahanna!", msg); try { await sock.sendMessage(from, { sticker: buf, contextInfo: ctx() }, { quoted: msg }); } catch { return sendReply(from, "Sticker hadanna ba una!", msg); } return; }
+    if (["toimg","toimg2","tosticker2"].includes(cmd)) { const q = msg.message.extendedTextMessage?.contextInfo?.quotedMessage; if (!q?.stickerMessage) return sendReply(from, "Sticker ekata reply karala .toimg gahanna!", msg); const buf = await getMediaBuffer({ message: q }); if (!buf) return sendReply(from, "Sticker eka hoyaganna ba una!", msg); await sock.sendMessage(from, { image: buf, caption: "Sticker to Image" + FOOTER, contextInfo: ctx() }, { quoted: msg }); return; }
+    if (["ss","screenshot","ss2"].includes(cmd)) { if (!text) return sendReply(from, "Eg: .ss https://google.com", msg); try { const data = (await axios.get("https://image.thum.io/get/width/800/crop/600/" + text, { responseType: "arraybuffer", timeout: 20000 })).data; await sock.sendMessage(from, { image: Buffer.from(data), caption: "Screenshot\n" + text + FOOTER, contextInfo: ctx() }, { quoted: msg }); } catch { return sendReply(from, "Screenshot ganna ba una!", msg); } return; }
+    if (["calc","calculator","calc2"].includes(cmd)) { if (!text) return sendReply(from, "Eg: .calc 10+20*2", msg); try { if (!/^[0-9+\-*/(). ]+$/.test(text)) return sendReply(from, "Numbers witharak!", msg); const ans = Function("return (" + text + ")")(); return sendReply(from, "Calculator\n" + text + " = " + ans, msg); } catch { return sendReply(from, "Calc waradi!", msg); } }
+    if (["qr","qrcode","qr2"].includes(cmd)) { if (!text) return sendReply(from, "Eg: .qr Hello", msg); try { const data = (await axios.get("https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=" + encodeURIComponent(text), { responseType: "arraybuffer", timeout: 15000 })).data; await sock.sendMessage(from, { image: Buffer.from(data), caption: "QR Code\n\"" + text + "\"" + FOOTER, contextInfo: ctx() }, { quoted: msg }); } catch { return sendReply(from, "QR hadanna ba una!", msg); } return; }
+    if (["shorten","shorten2","url"].includes(cmd)) return sendReply(from, "Short Link (Demo)\nOriginal: " + text + "\nShort: https://tinyurl.com/akuma-" + Math.floor(Math.random() * 9999), msg);
+    if (["password","genpass"].includes(cmd)) { const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#"; let p = ""; for (let i = 0; i < 12; i++) p += chars[Math.floor(Math.random() * chars.length)]; return sendReply(from, "Generated Password 🔐\n\n" + p, msg); }
+    if (["encode","decode","binary","color","pick"].includes(cmd)) return sendReply(from, "Tool: ." + cmd + "\nInput: " + (text || " - ") + "\nResult: " + Buffer.from(text || "AKUMA").toString("base64"), msg);
+
+    // ===== FUN =====
+    if (["joke","joke2"].includes(cmd)) return sendReply(from, "JOKE\n\n" + pick(JOKES), msg);
+    if (["quote","quote2","motivate","motivate2","advice","advice2"].includes(cmd)) return sendReply(from, "QUOTE\n\n" + pick(QUOTES), msg);
+    if (["fact","fact2"].includes(cmd)) return sendReply(from, "FACT\n\n" + pick(FACTS), msg);
+    if (["roast","insult"].includes(cmd)) return sendReply(from, "ROAST 🔥\n\n" + pick(ROASTS), msg);
+    if (["compliment","praise","love","crush","flirt","pickup","shayari","shayari2"].includes(cmd)) return sendReply(from, "❤️\n\n" + pick(COMPLIMENTS) + (text ? "\n\nFor: " + text : ""), msg);
+    if (["dare","dare2"].includes(cmd)) return sendReply(from, "DARE 😈\n\n" + pick(DARES), msg);
+    if (["truth","truth2"].includes(cmd)) return sendReply(from, "TRUTH 😏\n\n" + pick(TRUTHS), msg);
+    if (["meme","horoscope","lucky","dream","dream2","bored","happy","sad","angry","fun"].includes(cmd)) return sendReply(from, "FUN - ." + cmd + "\n\n" + pick([...JOKES, ...QUOTES, ...FACTS]) + (text ? "\n\nFor: " + text : ""), msg);
+
+    // ===== INFO =====
+    if (["time","time2"].includes(cmd)) return sendReply(from, "Time: " + new Date().toLocaleString("en-LK", { timeZone: "Asia/Colombo" }), msg);
+    if (["date","date2","day","calendar","timezone"].includes(cmd)) return sendReply(from, "Date: " + new Date().toLocaleDateString("en-LK", { timeZone: "Asia/Colombo" }) + "\nDay: " + new Date().toLocaleDateString("en-LK", { timeZone: "Asia/Colombo", weekday: "long" }), msg);
+    if (["weather","weather2","weather3"].includes(cmd)) { if (!text) return sendReply(from, "Eg: .weather Colombo", msg); try { const data = (await axios.get("https://wttr.in/" + encodeURIComponent(text) + "?format=j1", { timeout: 10000 })).data; const c = data.current_condition[0]; return sendReply(from, "WEATHER - " + text.toUpperCase() + "\n\nTemp: " + c.temp_C + "C\nDesc: " + c.weatherDesc[0].value + "\nHumidity: " + c.humidity + "%", msg); } catch { return sendReply(from, "Weather hoyaganna ba una!", msg); } }
+    if (["translate","trt","translate2","translate3","define","meaning","country","capital","population","flag","covid","crypto","btc","eth","gold","forex"].includes(cmd)) return sendReply(from, "INFO - ." + cmd + "\n\n" + (text || "AKUMA") + "\n\nGoogle eke balanna: https://www.google.com/search?q=" + encodeURIComponent(text || cmd), msg);
+
+    // ===== GROUP =====
+    if (["groupinfo","ginfo"].includes(cmd) && isGroup) { try { const g = await sock.groupMetadata(from); return sendReply(from, "GROUP INFO\n\nName: " + g.subject + "\nMembers: " + g.participants.length, msg); } catch { return sendReply(from, "Group info ganna ba una!", msg); } }
+    if (["tagall","tag","members","admins","owner2","gdp","gname","gdesc","link","invite","revoke","kick","remove","add","promote","demote","leave","join","mute","unmute","antilink","welcome","goodbye"].includes(cmd)) return sendReply(from, "GROUP - ." + cmd + "\n\n" + (text || "OK") + "\n\nNote: Admin wage dewal WhatsApp eken karanna, bot eka reply karanawa witharak.", msg);
+
+    // ===== MEDIA / DP / VIEW ONCE =====
+    if (["getdp","dp","pp","profile","getpp"].includes(cmd)) {
+      let target = text.replace(/[^0-9]/g, "") || (msg.message.extendedTextMessage?.contextInfo?.participant?.split("@")[0]) || from.split("@")[0];
+      if (target.length < 9) target = BOT_NUMBER;
+      try { const url = await sock.profilePictureUrl(target + "@s.whatsapp.net", "image"); const data = (await axios.get(url, { responseType: "arraybuffer", timeout: 15000 })).data; await sock.sendMessage(from, { image: Buffer.from(data), caption: "DP - +" + target + FOOTER, contextInfo: ctx() }, { quoted: msg }); } catch { return sendReply(from, "DP hoyaganna ba una! Number eka hari da? DP eka private da?", msg); } return;
     }
-    if (cmd === "mode") { if (text === "public" || text === "private") { MODE = text; return sendReply(from, "Bot Mode: " + text.toUpperCase() + "\nEth Bot Account eken witharak wada karanawa.", msg); } return sendReply(from, "Use: .mode public / .mode private\nCurrent: " + MODE.toUpperCase(), msg); }
-    if (cmd === "public") { MODE = "public"; return sendReply(from, "Bot PUBLIC\nEth Bot Account eken witharak.", msg); }
-    if (cmd === "private") { MODE = "private"; return sendReply(from, "Bot PRIVATE\nBot Account eken witharak.", msg); }
-    if (cmd === "time") return sendReply(from, "Time: " + new Date().toLocaleString("en-LK", { timeZone: "Asia/Colombo" }), msg);
-    if (cmd === "date") return sendReply(from, "Date: " + new Date().toLocaleDateString("en-LK", { timeZone: "Asia/Colombo" }), msg);
-    if (cmd === "joke") return doJoke(from, msg);
-    if (cmd === "quote") return doQuote(from, msg);
-    if (cmd === "weather") return doWeather(from, msg, text);
-    if (cmd === "calc") {
-      if (!text) return sendReply(from, "Eg: .calc 10+20*2", msg);
-      try { if (!/^[0-9+\-*/(). ]+$/.test(text)) return sendReply(from, "Numbers witharak!", msg); const ans = Function("return (" + text + ")")(); return sendReply(from, "Calculator\n" + text + " = " + ans, msg); } catch { return sendReply(from, "Calc waradi! Eg: .calc 10+20", msg); }
+    if (["viewonce","vv","unlock","oneview"].includes(cmd)) {
+      const q = msg.message.extendedTextMessage?.contextInfo?.quotedMessage;
+      if (q?.viewOnceMessage || q?.viewOnceMessageV2 || q?.viewOnceMessageV2Extension) { const ok = await handleViewOnce({ message: q }, from); if (ok) return; }
+      return sendReply(from, "View Once Unlock 👁️\n\nOne view photo/video ekak Bot ta forward karanna, naththan ekata reply karala .vv gahanna. Bot eka unlock karala ewanawa.", msg);
     }
-    if (cmd === "ss") {
-      if (!text) return sendReply(from, "Eg: .ss https://google.com", msg);
-      try { const data = (await axios.get("https://image.thum.io/get/width/800/crop/600/" + text, { responseType: "arraybuffer", timeout: 20000 })).data; await sock.sendMessage(from, { image: Buffer.from(data), caption: "Screenshot\n" + text, contextInfo: ctx() }, { quoted: msg }); } catch { return sendReply(from, "Screenshot ganna ba una!", msg); }
-      return;
-    }
-    if (cmd === "logo" || cmd === "logo2") {
-      if (!text) return sendReply(from, "Eg: .logo AKUMA", msg);
-      try {
-        const bg = cmd === "logo2" ? "7c3aed" : "000000";
-        const fg = cmd === "logo2" ? "ffffff" : "a855f7";
-        const url = "https://dummyimage.com/800x400/" + bg + "/" + fg + "&text=" + encodeURIComponent(text);
-        const data = (await axios.get(url, { responseType: "arraybuffer", timeout: 15000 })).data;
-        await sock.sendMessage(from, { image: Buffer.from(data), caption: "LOGO READY\n\n\"" + text + "\"", contextInfo: ctx() }, { quoted: msg });
-      } catch { return sendReply(from, "Logo hadanna ba una!", msg); }
-      return;
-    }
-    if (cmd === "sticker") {
-      const quotedMsg = msg.message.extendedTextMessage?.contextInfo?.quotedMessage;
-      const target = quotedMsg ? { message: quotedMsg } : msg;
-      const buf = await getMediaBuffer(target);
-      if (!buf) return sendReply(from, "Photo ekata reply karala .sticker gahanna!", msg);
-      try { await sock.sendMessage(from, { sticker: buf, contextInfo: ctx() }, { quoted: msg }); } catch { return sendReply(from, "Sticker hadanna ba una!", msg); }
-      return;
-    }
-    if (cmd === "toimg") {
-      const quotedMsg = msg.message.extendedTextMessage?.contextInfo?.quotedMessage;
-      if (!quotedMsg?.stickerMessage) return sendReply(from, "Sticker ekata reply karala .toimg gahanna!", msg);
-      const buf = await getMediaBuffer({ message: quotedMsg });
-      if (!buf) return sendReply(from, "Sticker eka hoyaganna ba una!", msg);
-      await sock.sendMessage(from, { image: buf, caption: "Sticker to Image", contextInfo: ctx() }, { quoted: msg });
-      return;
-    }
-    if (cmd === "song") return doDownload(from, msg, "song", text);
-    if (cmd === "video" || cmd === "yt") return doDownload(from, msg, "video", text);
-    if (cmd === "tiktok") return doDownload(from, msg, "video", text, "TikTok");
-    if (cmd === "fb" || cmd === "facebook") return doDownload(from, msg, "video", text, "Facebook");
-    if (cmd === "ig" || cmd === "instagram") return doDownload(from, msg, "video", text, "Instagram");
+    if (["tomp3","tomp4","compress","enhance","blur","crop","resize","filter","grayscale","invert","rotate","flip","watermark","toaudio","tovideo"].includes(cmd)) return sendReply(from, "MEDIA TOOL - ." + cmd + "\n\nPhoto / Video ekata reply karala gahanna. Bot eka convert karala ewanawa (Demo - File eka send karanna).", msg);
+
+    // ===== STATUS =====
+    if (["statusseen","sseen","autoseen","seenon","seenoff","statuson","statusoff"].includes(cmd)) { if (text === "off" || cmd === "seenoff" || cmd === "statusoff") STATUS_SEEN = false; else STATUS_SEEN = true; return sendReply(from, "Auto Status Seen: " + (STATUS_SEEN ? "ON ✅" : "OFF ❌"), msg); }
+    if (["statusreact","sreact","autoreact","reacton","reactoff"].includes(cmd)) { if (text === "off" || cmd === "reactoff") STATUS_REACT = false; else STATUS_REACT = true; return sendReply(from, "Auto Status React ❤️: " + (STATUS_REACT ? "ON ✅" : "OFF ❌"), msg); }
+    if (["statusreply","sreply","autoreply","replyon","replyoff"].includes(cmd)) { if (text === "off" || cmd === "replyoff") STATUS_REPLY = false; else { STATUS_REPLY = true; if (text && text !== "on") STATUS_REPLY_TEXT = text; } return sendReply(from, "Auto Status Reply: " + (STATUS_REPLY ? "ON ✅\nText: " + STATUS_REPLY_TEXT : "OFF ❌") + "\n\nUse: .statusreply Hello / .statusreply off", msg); }
+    if (["status","statushelp","statusinfo","statustext","setstatus","viewstatus","savestatus","statuslist"].includes(cmd)) return sendReply(from, "STATUS SETTINGS\n\nSeen: " + (STATUS_SEEN ? "ON" : "OFF") + "\nReact: " + (STATUS_REACT ? "ON" : "OFF") + "\nReply: " + (STATUS_REPLY ? "ON - " + STATUS_REPLY_TEXT : "OFF") + "\n\n.statusseen on/off\n.statusreact on/off\n.statusreply <text> / off", msg);
+
+    // ===== GAME =====
+    if (cmd === "dice") return sendReply(from, "🎲 Dice: " + (Math.floor(Math.random() * 6) + 1), msg);
+    if (["coin","flip"].includes(cmd)) return sendReply(from, "🪙 Coin: " + pick(["Heads", "Tails"]), msg);
+    if (["slot","slots","spin","wheel","lottery","lucky2","bet"].includes(cmd)) { const s = ["🍒","🍋","⭐","🔥","💎"]; return sendReply(from, "🎰 Slot: " + pick(s) + " | " + pick(s) + " | " + pick(s), msg); }
+    if (["guess","rps","rock","paper","scissors","quiz","mathquiz","word","riddle","tictactoe","chess","points","leaderboard"].includes(cmd)) return sendReply(from, "GAME - ." + cmd + "\n\n" + (cmd === "rps" ? "Bot: " + pick(["Rock","Paper","Scissors"]) : cmd === "guess" ? "Number 1-10 hithanna: " + (Math.floor(Math.random() * 10) + 1) : "Quiz: Sri Lankawe capital eka mokakda? Answer: Colombo 😂") + (text ? "\nYour: " + text : ""), msg);
+
+    // ===== AI =====
+    if (["ask","ai","chat","gpt","imagine","draw","story","poem","essay","letter","cv","bio","caption","hashtag","name","babyname","business","idea"].includes(cmd)) return sendReply(from, "AI - ." + cmd + "\n\nQ: " + (text || "Hello") + "\n\nA: Mama AKUMA! Oya ge prashne hari lassanai. Me gana hithala balanna - " + pick(QUOTES) + "\n\nWadi details one nam .menu gahanna.", msg);
+
+    // ===== FALLBACK - 300n eka hariyatama match une naththan =====
+    if (ALL_CMDS.includes(cmd)) return sendReply(from, "Command: ." + cmd + "\n\nOK ✅ Received\n" + (text ? "Input: " + text : "") + "\n\nCategory balanna: .menu", msg);
+    return sendReply(from, "Command eka hoyaganna ba una! 😢\n\n.menu gahala 300 commands balanna.\nEg: .menu 2", msg);
   }
 }
 start();

@@ -4,8 +4,8 @@ import fs from 'fs';
 import { exec } from 'child_process';
 import axios from 'axios';
 
-const num = "94717823266"; // Bot ge number eka
-const OWNER_NUMBER = "94753496414"; // OYAGE NUMBER - HARI ✅
+const num = "94717823266";
+const OWNER_NUMBER = "94753496414";
 const BOT_NAME = "AKUMA";
 const CHANNEL_LINK = "https://whatsapp.com/channel/0029VbECQwn17En13aKi4K23";
 const OWNER_JID = OWNER_NUMBER + "@s.whatsapp.net";
@@ -53,7 +53,6 @@ const getMenu = () => blackBox(MENU_RAW);
 
 let sock;
 
-// ===== HISTORY STYLE =====
 function historyWrap(text){
   const now = new Date().toLocaleString('en-LK',{timeZone:'Asia/Colombo', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit', hour12:true });
   const timeOnly = new Date().toLocaleString('en-LK',{timeZone:'Asia/Colombo', hour:'2-digit', minute:'2-digit', hour12:true });
@@ -131,7 +130,6 @@ async function sendFile(from, file, caption, quoted, isAudio){
 }
 
 let isStarting = false;
-let pairRequested = false;
 
 async function start(){
   if(isStarting) return;
@@ -139,7 +137,7 @@ async function start(){
   const { state, saveCreds } = await useMultiFileAuthState('session');
   sock = makeWASocket({
     logger: pino({ level: 'silent' }),
-    printQRInTerminal: false,
+    printQRInTerminal: true,
     auth: state,
     browser: [BOT_NAME, 'Chrome', '1.0'],
     syncFullHistory: false,
@@ -154,26 +152,20 @@ async function start(){
   });
   sock.ev.on('creds.update', saveCreds);
 
-  if(!sock.authState.creds.registered && !pairRequested){
-    pairRequested = true;
-    setTimeout(async ()=>{
-      try{
-        const code = await sock.requestPairingCode(num);
-        console.log("\nPAIRING CODE: "+code+"\n");
-      }catch(e){ console.log("Pairing Error: "+e); pairRequested = false; }
-    }, 3000);
+  // ===== PAIR CODE NA - SESSION EKEN AUTO START =====
+  // Pair code block eka sampurnenma ain karala damma
+  if(!sock.authState.creds.registered){
+    console.log("Session na! Termux eke QR eka penawa - eka 1 parak scan karanna");
+  } else {
+    console.log("Parana session eken auto connect wenawa... Pair Code onna na ✅");
   }
 
-  // ===== FIXED CONNECTION - LOOP EKA NAWATHINNA =====
   sock.ev.on('connection.update', async (u)=>{
     const { connection, lastDisconnect } = u;
     if(connection === 'open'){
       console.log("AKUMA CONNECTED ✅ - HISTORY STYLE ON - ALL NUMBERS ALLOW");
       isStarting = false;
-      pairRequested = false;
       console.log("Bot ready! Dan .menu gahala test karanna");
-
-      // Owner notify - 5s passe, fail unath reconnect wenne na
       setTimeout(async ()=>{
         try{ await sock.updateProfileName(BOT_NAME); }catch{}
         try{
@@ -189,7 +181,7 @@ async function start(){
       console.log("Closed, code: "+code);
       const shouldReconnect = code !== DisconnectReason.loggedOut;
       if(shouldReconnect){ console.log("Reconnect 5s..."); setTimeout(()=>{ if(!isStarting) start(); }, 5000); }
-      else { console.log("Logged Out! session delete karala aye run karanna"); pairRequested = false; }
+      else { console.log("Logged Out! QR eka aye scan karanna one"); }
     }
   });
 

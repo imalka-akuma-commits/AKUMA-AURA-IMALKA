@@ -4,266 +4,261 @@ import fs from 'fs';
 import { exec } from 'child_process';
 import axios from 'axios';
 
-const num = "94717823266";
 const OWNER_NUMBER = "94753496414";
 const BOT_NAME = "AKUMA";
 const CHANNEL_LINK = "https://whatsapp.com/channel/0029VbECQwn17En13aKi4K23";
 const OWNER_JID = OWNER_NUMBER + "@s.whatsapp.net";
-
 let MODE = "public";
-function setMode(m){ MODE=m; }
-
-function blackBox(t){ return "```\n"+t+"\n```\n\n— Sent by "+BOT_NAME+" 🤖"; }
-function getBotImage(){ try{ return fs.readFileSync('./bot.jpg'); }catch{ return null; } }
-
-function channelCard(){
-  return {
-    showAdAttribution: true,
-    title: "AKUMA CHANNEL 📢",
-    body: "Follow Karanna - Daily Updates",
-    thumbnail: getBotImage() || undefined,
-    sourceUrl: CHANNEL_LINK,
-    mediaType: 1,
-    renderLargerThumbnail: true
-  };
-}
-
-const MENU_RAW = `╭─── AKUMA-AURA-IMALKA ───
-│ 👤 OWNER
-│ .mode public / .mode private
-│ .public - Public On
-│ .private - Private On
-│ 🎵 DOWNLOAD
-│ .song <nama> - Song Download
-│ .video <nama> - YT Video Download
-│ .yt <link> - YT Download
-│ .tiktok <link> - TikTok Download
-│ .fb <link> - FB Video Download
-│ 🎨 LOGO
-│ .logo <nama> - Logo Hadanna
-│ .logo2 <nama> - Logo Style 2
-│ 🤖 OTHER
-│ .menu - Menu
-│ .ping - Speed
-│ .alive - Alive da?
-│ 📢 Channel: Follow Karanna
-│ Mode: PUBLIC - All Numbers Allow ✅
-╰──────────────────`;
-const getMenu = () => blackBox(MENU_RAW);
-
 let sock;
+let BOT_IMG = null;
+try{ BOT_IMG = fs.readFileSync('./bot.jpg'); }catch{}
 
-function historyWrap(text){
-  const now = new Date().toLocaleString('en-LK',{timeZone:'Asia/Colombo', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit', hour12:true });
-  const timeOnly = new Date().toLocaleString('en-LK',{timeZone:'Asia/Colombo', hour:'2-digit', minute:'2-digit', hour12:true });
-  return `AKUMA sent message history that starts on ${now}\n━━━━━━━━━━━━━━━━━━\n[${timeOnly}] AKUMA:\n${text}\n━━━━━━━━━━━━━━━━━━\n— History End —`;
+// ===== CHANNEL CARD - HAMA MESSAGE EKEMAMA BOT JPG THUMBNAIL =====
+function channelCard(){
+  return { showAdAttribution:true, title:"AKUMA CHANNEL 📢", body:"Follow Karanna - Daily Updates", thumbnail: BOT_IMG || undefined, sourceUrl: CHANNEL_LINK, mediaType:1, renderLargerThumbnail:true };
 }
-
+function ctx(){ return { externalAdReply: channelCard() }; }
 async function sendReply(from, text, quoted){
-  return await sock.sendMessage(from, { 
-    text: blackBox(historyWrap(text)), 
-    contextInfo: { externalAdReply: channelCard() } 
-  }, { quoted });
+  return await sock.sendMessage(from, { text, contextInfo: ctx() }, { quoted });
 }
+
+// ===== MENU =====
+const MENU_TXT = `╭───〔 🤖 AKUMA 〕───╮
+│
+│ 👤 OWNER
+│ • .mode public / private
+│ • .public • .private • .owner
+│ • .ping • .alive • .time • .date
+│
+│ 🎵 DOWNLOAD
+│ • .song <nama>
+│ • .video <nama>
+│ • .yt <link>
+│ • .tiktok <link>
+│ • .fb <link>
+│ • .ig <link>
+│
+│ 🎨 TOOLS
+│ • .logo <nama> • .logo2 <nama>
+│ • .sticker - photo ekata reply
+│ • .toimg - sticker ekata reply
+│ • .ss <link>
+│
+│ 🌍 INFO
+│ • .weather <city>
+│ • .joke • .quote • .calc 10+20
+│ • .id • .groupinfo
+│
+│ 📢 Channel: Follow Karanna
+│ Mode: PUBLIC ✅ All Allow
+╰───〔 POWERED BY AKUMA 〕───╯`;
 
 async function sendMenu(from, quoted){
+  const sections = [{
+    title:"✨ AKUMA MENU ✨",
+    rows:[
+      {title:"🎵 Song Download",description:".song <nama>",id:"cmd_song"},
+      {title:"🎬 Video Download",description:".video <nama>",id:"cmd_video"},
+      {title:"🎨 Logo Create",description:".logo <nama>",id:"cmd_logo"},
+      {title:"📱 TikTok Download",description:".tiktok <link>",id:"cmd_tiktok"},
+      {title:"📘 FB Download",description:".fb <link>",id:"cmd_fb"},
+      {title:"📸 IG Download",description:".ig <link>",id:"cmd_ig"},
+      {title:"😂 Joke",description:"Funny joke",id:"cmd_joke"},
+      {title:"💬 Quote",description:"Motivation",id:"cmd_quote"},
+      {title:"🌤️ Weather",description:".weather Colombo",id:"cmd_weather"},
+      {title:"⚡ Alive",description:"Bot alive da?",id:"cmd_alive"},
+      {title:"👤 Owner",description:"Owner details",id:"cmd_owner"}
+    ]
+  }];
   try{
-    const img = fs.readFileSync('./bot.jpg');
-    await sock.sendMessage(from, { image: img, caption: "AKUMA-AURA-IMALKA 🤖\n\nAKUMA sent message history that starts on "+new Date().toLocaleString('en-LK',{timeZone:'Asia/Colombo'}) }, { quoted });
-  }catch{}
-  try{
-    const sections = [{
-      title: "AKUMA MENU",
-      rows: [
-        { title: "🎵 Song Download", description: "Song ekak download karanna", id: "cmd_song" },
-        { title: "🎬 Video Download", description: "YT Video download", id: "cmd_video" },
-        { title: "🎨 Logo Create", description: "Logo ekak hadanna", id: "cmd_logo" },
-        { title: "📱 TikTok Download", description: "TikTok video", id: "cmd_tiktok" },
-        { title: "📘 FB Download", description: "FB Video download", id: "cmd_fb" },
-        { title: "⚡ Alive", description: "Bot alive da?", id: "cmd_alive" }
-      ]
-    }];
-    await sock.sendMessage(from, {
-      viewOnceMessage: {
-        message: {
-          interactiveMessage: {
-            body: { text: `AKUMA sent message history that starts on ${new Date().toLocaleString('en-LK',{timeZone:'Asia/Colombo'})}\n━━━━━━━━━━━━\n┌「 AKUMA MENU 」\n│ Hi 👋\n│ Bot: AKUMA-AURA-IMALKA\n│ Mode: PUBLIC - All Allow ✅\n│ Select karanna 👇\n└──────────────` },
-            footer: { text: "©Powered By AKUMA - History Message" },
-            header: { title: "AKUMA MENU", subtitle: "Tap to Select", hasMediaAttachment: false },
-            nativeFlowMessage: {
-              buttons: [{ name: "single_select", buttonParamsJson: JSON.stringify({ title: "SELECT MENU 📋", sections }) }]
-            }
-          }
-        }
-      }
-    }, { quoted });
-    return;
-  }catch(e){ console.log("Interactive Fail: "+e.message); }
-  return sendReply(from, getMenu().replace(/```/g,'') + "\n\n1 - Song\n2 - Video\n3 - Logo\n4 - TikTok\n5 - Alive", quoted);
+    await sock.sendMessage(from,{ viewOnceMessage:{ message:{ interactiveMessage:{
+      body:{text:`╭───〔 🤖 AKUMA 〕───╮\n│\n│ Hi 👋 Welcome!\n│ Bot: AKUMA-AURA-IMALKA\n│ Mode: PUBLIC ✅\n│ Kauru unath use karanna puluwan\n│ Select karanna 👇\n│\n╰────────────────╯`},
+      footer:{text:"© Powered By AKUMA 🤖"},
+      header:{title:"AKUMA MENU 📋",subtitle:"Tap to Select",hasMediaAttachment:false},
+      nativeFlowMessage:{ buttons:[{name:"single_select", buttonParamsJson: JSON.stringify({title:"OPEN MENU 📋", sections})}] },
+      contextInfo: ctx()
+    }}}}}, {quoted});
+  }catch{ await sendReply(from, MENU_TXT, quoted); }
 }
 
+// ===== HELPERS =====
 function runYtDlp(url, isAudio){
-  return new Promise((resolve, reject)=>{
+  return new Promise((resolve,reject)=>{
     const out = `./dl_${Date.now()}.${isAudio?'mp3':'mp4'}`;
-    const cmd = isAudio ? `yt-dlp -x --audio-format mp3 -o "${out}" --no-playlist --max-filesize 45M "${url}"` : `yt-dlp -f "mp4[height<=720]" -o "${out}" --no-playlist --max-filesize 45M "${url}"`;
-    exec(cmd, { timeout: 120000 }, (err)=>{
-      if(err || !fs.existsSync(out)) return reject(err || new Error("Download fail"));
-      resolve(out);
-    });
+    const cmd = isAudio ? `yt-dlp -x --audio-format mp3 -o "${out}" --no-playlist --no-part --max-filesize 45M "${url}"` : `yt-dlp -f "mp4[height<=480]" -o "${out}" --no-playlist --no-part --max-filesize 45M "${url}"`;
+    exec(cmd,{timeout:120000},(err)=>{ if(err||!fs.existsSync(out)) return reject(err||new Error("fail")); resolve(out); });
   });
 }
-async function searchYT(query){
+async function searchYT(q){
   try{
-    const { data } = await axios.get(`https://yt.lemnoslife.com/noKey/search?part=snippet&q=${encodeURIComponent(query)}&type=video&maxResults=1`, { timeout: 10000 });
-    const id = data?.items?.[0]?.id?.videoId;
-    return id ? `https://youtu.be/${id}` : null;
+    const {data}=await axios.get(`https://yt.lemnoslife.com/noKey/search?part=snippet&q=${encodeURIComponent(q)}&type=video&maxResults=1`,{timeout:10000});
+    const id=data?.items?.[0]?.id?.videoId; return id?`https://youtu.be/${id}`:null;
   }catch{ return null; }
 }
-async function sendFile(from, file, caption, quoted, isAudio){
+async function sendFile(from,file,caption,quoted,isAudio){
   try{
-    const buf = fs.readFileSync(file);
-    const cap = historyWrap(caption);
-    if(isAudio) await sock.sendMessage(from, { audio: buf, mimetype: 'audio/mpeg', fileName: 'AKUMA-Song.mp3', contextInfo: { externalAdReply: channelCard() } }, { quoted });
-    else await sock.sendMessage(from, { video: buf, caption: blackBox(cap), contextInfo: { externalAdReply: channelCard() } }, { quoted });
+    const buf=fs.readFileSync(file);
+    if(isAudio) await sock.sendMessage(from,{audio:buf,mimetype:'audio/mpeg',fileName:'AKUMA-Song.mp3',contextInfo:ctx()},{quoted});
+    else await sock.sendMessage(from,{video:buf,caption,contextInfo:ctx()},{quoted});
     fs.unlinkSync(file);
-  }catch(e){ await sendReply(from, "Download una, eth yawanna ba una! File eka lokui.", quoted); try{fs.unlinkSync(file);}catch{} }
+  }catch{ await sendReply(from,"Download una, eth yawanna ba una! File eka lokui 😢",quoted); try{fs.unlinkSync(file);}catch{} }
+}
+async function doOwner(from,msg){
+  return sendReply(from,`👤 *OWNER*\n\nName: Imalka\nNumber: +${OWNER_NUMBER}\nBot: AKUMA-AURA-IMALKA 🤖\nChannel: ${CHANNEL_LINK}`,msg);
+}
+const JOKES=["Teacher: 2+2 kiyada?\nStudent: 4 sir\nTeacher: Hodai!\nStudent: Sir, ehenam 4+4?","Mama gym yanna hithuwa, eth gym eka yanawa dakka, mama nawaththala awa 😂","Phone eka charge karala thibbe 100%, dan 1% - mama monawada kare?"];
+const QUOTES=["“Hithanna, Hadhanna, Dinanna.” - AKUMA","“Aye try karanna, nawaththanna epa.”","“Sathuta thiyenne podi dewal wala.”"];
+async function doJoke(from,msg){ return sendReply(from,"😂 *JOKE*\n\n"+JOKES[Math.floor(Math.random()*JOKES.length)],msg); }
+async function doQuote(from,msg){ return sendReply(from,"💬 *QUOTE*\n\n"+QUOTES[Math.floor(Math.random()*QUOTES.length)],msg); }
+async function doWeather(from,msg,city){
+  if(!city) return sendReply(from,"Eg: .weather Colombo",msg);
+  try{
+    const {data}=await axios.get(`https://wttr.in/${encodeURIComponent(city)}?format=j1`,{timeout:10000});
+    const c=data.current_condition[0];
+    return sendReply(from,`🌤️ *WEATHER - ${city.toUpperCase()}*\n\nTemp: ${c.temp_C}°C\nFeels: ${c.FeelsLikeC}°C\nDesc: ${c.weatherDesc[0].value}\nHumidity: ${c.humidity}%\nWind: ${c.windspeedKmph} km/h`,msg);
+  }catch{ return sendReply(from,"Weather hoyaganna ba una! City eka hari da balanna.",msg); }
+}
+async function doDownload(from,msg,type,query,platform){
+  if(!query) return sendReply(from,type==='song'?"Eg: .song Hanthanata":"Eg: .video Hanthanata / .tiktok <link>",msg);
+  await sendReply(from,`${platform||'YouTube'} ${type==='song'?'Song':'Video'} Download karanawa... ⏳\n"${query}"`,msg);
+  try{
+    let url=query; const isLink=query.startsWith('http');
+    if(!isLink){ const f=await searchYT(query); if(!f) return sendReply(from,"Hoyaganna ba una!",msg); url=f; }
+    const file=await runYtDlp(url,type==='song');
+    await sendFile(from,file,`${type==='song'?'🎵 Song':'🎬 Video'} Ready ✅\n"${query}"`,msg,type==='song');
+  }catch(e){ return sendReply(from,"Download karanna ba una! 😢\nLink / nama hari da balanna.",msg); }
+}
+async function getMediaBuffer(msg){
+  try{
+    const m = msg.message.imageMessage || msg.message.videoMessage || msg.message.stickerMessage;
+    if(!m) return null;
+    const { downloadContentFromMessage } = await import('@whiskeysockets/baileys');
+    const type = msg.message.imageMessage ? 'image' : msg.message.videoMessage ? 'video' : 'sticker';
+    const stream = await downloadContentFromMessage(m, type);
+    let buf=Buffer.from([]); for await(const c of stream) buf=Buffer.concat([buf,c]); return buf;
+  }catch{ return null; }
 }
 
-let isStarting = false;
-
+let isStarting=false;
 async function start(){
-  if(isStarting) return;
-  isStarting = true;
-  const { state, saveCreds } = await useMultiFileAuthState('session');
-  sock = makeWASocket({
-    logger: pino({ level: 'silent' }),
-    printQRInTerminal: true,
-    auth: state,
-    browser: [BOT_NAME, 'Chrome', '1.0'],
-    syncFullHistory: false,
-    markOnlineOnConnect: true,
-    generateHighQualityLinkPreview: true,
-    getMessage: async () => undefined,
-    defaultQueryTimeoutMs: 30000,
-    keepAliveIntervalMs: 5000,
-    retryRequestDelayMs: 500,
-    maxMsgRetryCount: 2,
-    connectTimeoutMs: 30000
+  if(isStarting) return; isStarting=true;
+  const {state,saveCreds}=await useMultiFileAuthState('session');
+  sock=makeWASocket({
+    logger:pino({level:'silent'}), printQRInTerminal:true, auth:state,
+    browser:[BOT_NAME,'Chrome','1.0'], syncFullHistory:false, markOnlineOnConnect:false,
+    generateHighQualityLinkPreview:false, getMessage: async()=>undefined,
+    defaultQueryTimeoutMs:30000, keepAliveIntervalMs:10000, retryRequestDelayMs:500, maxMsgRetryCount:2, connectTimeoutMs:30000
   });
-  sock.ev.on('creds.update', saveCreds);
+  sock.ev.on('creds.update',saveCreds);
+  if(!sock.authState.creds.registered) console.log("Session na! QR scan karanna");
+  else console.log("Session eken auto connect... Pair Code onna na ✅");
 
-  // ===== PAIR CODE NA - SESSION EKEN AUTO START =====
-  // Pair code block eka sampurnenma ain karala damma
-  if(!sock.authState.creds.registered){
-    console.log("Session na! Termux eke QR eka penawa - eka 1 parak scan karanna");
-  } else {
-    console.log("Parana session eken auto connect wenawa... Pair Code onna na ✅");
-  }
-
-  sock.ev.on('connection.update', async (u)=>{
-    const { connection, lastDisconnect } = u;
-    if(connection === 'open'){
-      console.log("AKUMA CONNECTED ✅ - HISTORY STYLE ON - ALL NUMBERS ALLOW");
-      isStarting = false;
-      console.log("Bot ready! Dan .menu gahala test karanna");
-      setTimeout(async ()=>{
+  sock.ev.on('connection.update',async(u)=>{
+    const {connection,lastDisconnect}=u;
+    if(connection==='open'){
+      console.log("AKUMA CONNECTED ✅"); isStarting=false;
+      setTimeout(async()=>{
         try{ await sock.updateProfileName(BOT_NAME); }catch{}
-        try{
-          const txt = `AKUMA-AURA-IMALKA CONNECTED SUCCESSFULLY ✅\n\nBot ON! History Style Mode ⚡\nMode: PUBLIC - Owner / Bot / Others All Allow ✅\nTime: ${new Date().toLocaleString('en-LK',{timeZone:'Asia/Colombo'})}\n\nChannel: ${CHANNEL_LINK}`;
-          await sock.sendMessage(OWNER_JID, { text: blackBox(historyWrap(txt)), contextInfo: { externalAdReply: channelCard() } });
-          console.log("Owner notify sent ✅");
-        }catch(e){ console.log("Owner notify skip (normal): "+e.message); }
-      }, 5000);
+        try{ await sock.sendMessage(OWNER_JID,{text:`🤖 *AKUMA CONNECTED ✅*\n\nBot ON! ⚡\nMode: PUBLIC\nTime: ${new Date().toLocaleString('en-LK',{timeZone:'Asia/Colombo'})}\n\nChannel: ${CHANNEL_LINK}`,contextInfo:ctx()}); }catch(e){ console.log("Owner notify skip: "+e.message); }
+      },3000);
     }
-    if(connection === 'close'){
-      isStarting = false;
-      const code = lastDisconnect?.error?.output?.statusCode;
-      console.log("Closed, code: "+code);
-      const shouldReconnect = code !== DisconnectReason.loggedOut;
-      if(shouldReconnect){ console.log("Reconnect 5s..."); setTimeout(()=>{ if(!isStarting) start(); }, 5000); }
-      else { console.log("Logged Out! QR eka aye scan karanna one"); }
+    if(connection==='close'){
+      isStarting=false; const code=lastDisconnect?.error?.output?.statusCode; console.log("Closed, code: "+code);
+      if(code!==DisconnectReason.loggedOut){ console.log("Reconnect 5s..."); setTimeout(()=>{ if(!isStarting) start(); },5000); }
+      else console.log("Logged Out! QR aye scan karanna");
     }
   });
 
-  sock.ev.on('messages.upsert', async ({ messages })=>{
-    for(const msg of messages){
-      handleMsg(msg).catch(e=>console.log("Handle Error: "+e.message));
-    }
-  });
+  sock.ev.on('messages.upsert',async({messages})=>{ for(const m of messages) handleMsg(m).catch(e=>console.log("Handle: "+e.message)); });
 
   async function handleMsg(msg){
     if(!msg.message) return;
     if(msg.key.fromMe) return;
     if(msg.key.id.startsWith('BAE5')) return;
-    const from = msg.key.remoteJid;
-    let listId = "";
-    if(msg.message.listResponseMessage?.singleSelectReply?.selectedRowId) listId = msg.message.listResponseMessage.singleSelectReply.selectedRowId;
-    if(msg.message.interactiveResponseMessage?.body?.paramsJson){
-      try{ const p = JSON.parse(msg.message.interactiveResponseMessage.body.paramsJson); listId = p.id || p.selectedId || ""; }catch{}
-    }
-    if(listId){
-      if(listId === "cmd_song") return sendReply(from, "Song download karanna:\n.song <nama> kiyala gahanna\nEg: .song Hanthanata", msg);
-      if(listId === "cmd_video") return sendReply(from, "Video download karanna:\n.video <nama> kiyala gahanna\nEg: .video Hanthanata", msg);
-      if(listId === "cmd_logo") return sendReply(from, "Logo hadanna:\n.logo <nama> kiyala gahanna\nEg: .logo AKUMA", msg);
-      if(listId === "cmd_tiktok") return sendReply(from, "TikTok download karanna:\n.tiktok <link> kiyala gahanna", msg);
-      if(listId === "cmd_fb") return sendReply(from, "FB download karanna:\n.fb <link> kiyala gahanna", msg);
-      if(listId === "cmd_alive") return sendReply(from, "AKUMA ALIVE ✅\nBot wada karanawa! Ultra Fast ⚡", msg);
-      return;
-    }
-    const body = msg.message.conversation || msg.message.extendedTextMessage?.text || msg.message.imageMessage?.caption || msg.message.videoMessage?.caption || "";
-    if(!body) return;
-    const clean = body.trim();
-    if(clean === '1') return doDownload(from, msg, "song", "Top Sinhala Songs");
-    if(clean === '2') return sendReply(from, "Video download karanna: .video <nama> kiyala gahanna\nEg: .video Hanthanata", msg);
-    if(clean === '3') return sendReply(from, "Logo hadanna: .logo <nama> kiyala gahanna\nEg: .logo AKUMA", msg);
-    if(clean === '4') return sendReply(from, "TikTok download karanna: .tiktok <link> kiyala gahanna", msg);
-    if(clean === '5') return sendReply(from, "AKUMA ALIVE ✅\nBot wada karanawa! Ultra Fast ⚡", msg);
-    if(!clean.startsWith('.')) return;
-    const space = clean.indexOf(' ');
-    const cmd = (space===-1 ? clean.slice(1) : clean.slice(1, space)).toLowerCase();
-    const text = space===-1 ? '' : clean.slice(space+1).trim();
-    if(cmd === 'mode'){
-      if(text === 'public' || text === 'private'){ setMode(text); return sendReply(from, `Bot Mode: ${text.toUpperCase()} ✅`, msg); }
-      return sendReply(from, "Use: .mode public / .mode private\nCurrent: "+MODE.toUpperCase()+" - All Numbers Allow ✅", msg);
-    }
-    if(cmd === 'public'){ setMode('public'); return sendReply(from, "Bot PUBLIC ✅\nKauruth use karanna puluwan.", msg); }
-    if(cmd === 'private'){ setMode('private'); return sendReply(from, "Bot PRIVATE 🔒 - Eth danth kauruth use karanna puluwan.", msg); }
-    if(cmd === 'menu' || cmd === 'help' || cmd === 'list') return sendMenu(from, msg);
-    if(cmd === 'ping' || cmd === 'speed'){ const s=Date.now(); return sendReply(from, `Pong! 🏓\nSpeed: ${Date.now()-s}ms\nBot ON ✅ ULTRA FAST\nMode: PUBLIC - All Allow`, msg); }
-    if(cmd === 'alive') return sendReply(from, `AKUMA-AURA-IMALKA ALIVE ✅\n\nBot wada karanawa! Ultra Fast Mode ON ⚡\nOwner: Imalka\nMode: PUBLIC - All Numbers Allow ✅`, msg);
-    if(cmd === 'logo' || cmd === 'logo2'){
-      if(!text) return sendReply(from, "Example: .logo AKUMA", msg);
-      try{
-        const bg = cmd==='logo2' ? '7c3aed' : '000000';
-        const fg = cmd==='logo2' ? 'ffffff' : 'a855f7';
-        const url = `https://dummyimage.com/800x400/${bg}/${fg}&text=${encodeURIComponent(text)}`;
-        const { data } = await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 });
-        const file = `./logo_${Date.now()}.jpg`; fs.writeFileSync(file, Buffer.from(data));
-        await sock.sendMessage(from, { image: fs.readFileSync(file), caption: blackBox(historyWrap(`LOGO READY ✅\n\n"${text}"`)), contextInfo: { externalAdReply: channelCard() } }, { quoted: msg });
-        fs.unlinkSync(file);
-      }catch{ return sendReply(from, "Logo hadanna ba una! Aye try karanna.", msg); }
-      return;
-    }
-    if(cmd === 'song') return doDownload(from, msg, "song", text);
-    if(cmd === 'video' || cmd === 'yt') return doDownload(from, msg, "video", text);
-    if(cmd === 'tiktok') return doDownload(from, msg, "video", text, "TikTok");
-    if(cmd === 'fb' || cmd === 'facebook') return doDownload(from, msg, "video", text, "Facebook");
-  }
+    const from=msg.key.remoteJid;
+    const isGroup=from.endsWith('@g.us');
 
-  async function doDownload(from, msg, type, query, platform){
-    if(!query) return sendReply(from, type==='song' ? "Example: .song Hanthanata" : "Example: .video Hanthanata / .tiktok <link> / .fb <link>", msg);
-    await sendReply(from, `${platform||'YouTube'} ${type==='song'?'Song':'Video'} Download karanawa... ⏳\n"${query}"\nPoddak inna...`, msg);
-    try{
-      let url = query;
-      const isLink = query.startsWith('http');
-      if(!isLink){
-        const found = await searchYT(query);
-        if(!found) return sendReply(from, "Hoyaganna ba una! Wena namak try karanna.", msg);
-        url = found;
-      }
-      const file = await runYtDlp(url, type==='song');
-      await sendFile(from, file, `${type==='song'?'Song':'Video'} Ready ✅\n"${query}"`, msg, type==='song');
-    }catch(e){ console.log("DL fail: "+e.message); return sendReply(from, "Download karanna ba una! 😢\nLink eka / nama hari da balanna.", msg); }
+    // ===== LIST CLICK =====
+    let listId="";
+    if(msg.message.listResponseMessage?.singleSelectReply?.selectedRowId) listId=msg.message.listResponseMessage.singleSelectReply.selectedRowId;
+    if(msg.message.interactiveResponseMessage?.body?.paramsJson){ try{ const p=JSON.parse(msg.message.interactiveResponseMessage.body.paramsJson); listId=p.id||p.selectedId||""; }catch{} }
+    if(listId){
+      if(listId==="cmd_song") return sendReply(from,"🎵 Song download:\n.song <nama>\nEg: .song Hanthanata",msg);
+      if(listId==="cmd_video") return sendReply(from,"🎬 Video download:\n.video <nama>",msg);
+      if(listId==="cmd_logo") return sendReply(from,"🎨 Logo:\n.logo <nama>",msg);
+      if(listId==="cmd_tiktok") return sendReply(from,"📱 TikTok:\n.tiktok <link>",msg);
+      if(listId==="cmd_fb") return sendReply(from,"📘 FB:\n.fb <link>",msg);
+      if(listId==="cmd_ig") return sendReply(from,"📸 IG:\n.ig <link>",msg);
+      if(listId==="cmd_joke") return doJoke(from,msg);
+      if(listId==="cmd_quote") return doQuote(from,msg);
+      if(listId==="cmd_weather") return sendReply(from,"🌤️ Weather:\n.weather Colombo",msg);
+      if(listId==="cmd_alive") return sendReply(from,"⚡ *AKUMA ALIVE ✅*\nBot wada karanawa!",msg);
+      if(listId==="cmd_owner") return doOwner(from,msg);
+      return;
+    }
+
+    const body=msg.message.conversation || msg.message.extendedTextMessage?.text || msg.message.imageMessage?.caption || msg.message.videoMessage?.caption || "";
+    const clean=body.trim();
+    if(!clean.startsWith('.')) return;
+    const space=clean.indexOf(' ');
+    const cmd=(space===-1?clean.slice(1):clean.slice(1,space)).toLowerCase();
+    const text=space===-1?'':clean.slice(space+1).trim();
+
+    // ===== ANIWARYAI - OWNER + BOT + OTHER + GROUP OKKOMA REPLY =====
+    // MODE check ekak na
+
+    if(cmd==='menu'||cmd==='help'||cmd==='list') return sendMenu(from,msg);
+    if(cmd==='ping'||cmd==='speed'){ const s=Date.now(); return sendReply(from,`🏓 *Pong!*\nSpeed: ${Date.now()-s}ms\nBot ON ✅ ULTRA FAST\nMode: ${MODE.toUpperCase()}`,msg); }
+    if(cmd==='alive') return sendReply(from,`🤖 *AKUMA-AURA-IMALKA ALIVE ✅*\n\nBot wada karanawa! Ultra Fast ⚡\nOwner: Imalka\nMode: PUBLIC ✅\nGroup: ${isGroup?'Yes':'No'}`,msg);
+    if(cmd==='owner') return doOwner(from,msg);
+    if(cmd==='id') return sendReply(from,`🆔 *ID*\nChat: ${from}\nSender: ${msg.key.participant||from}\nGroup: ${isGroup?'Yes':'No'}`,msg);
+    if(cmd==='groupinfo' && isGroup){
+      try{ const g=await sock.groupMetadata(from); return sendReply(from,`👥 *GROUP INFO*\n\nName: ${g.subject}\nMembers: ${g.participants.length}\nID: ${g.id}`,msg); }catch{ return sendReply(from,"Group info ganna ba una!",msg); }
+    }
+    if(cmd==='mode'){ if(text==='public'||text==='private'){ MODE=text; return sendReply(from,`Bot Mode: ${text.toUpperCase()} ✅\nEth kauruth reply karanawa.`,msg); } return sendReply(from,`Use: .mode public / .mode private\nCurrent: ${MODE.toUpperCase()}`,msg); }
+    if(cmd==='public'){ MODE='public'; return sendReply(from,"Bot PUBLIC ✅\nKauruth use karanna puluwan.",msg); }
+    if(cmd==='private'){ MODE='private'; return sendReply(from,"Bot PRIVATE 🔒\nEth danth kauruth reply karanawa.",msg); }
+    if(cmd==='time') return sendReply(from,`🕐 Time: ${new Date().toLocaleString('en-LK',{timeZone:'Asia/Colombo'})}`,msg);
+    if(cmd==='date') return sendReply(from,`📅 Date: ${new Date().toLocaleDateString('en-LK',{timeZone:'Asia/Colombo'})}`,msg);
+    if(cmd==='joke') return doJoke(from,msg);
+    if(cmd==='quote') return doQuote(from,msg);
+    if(cmd==='weather') return doWeather(from,msg,text);
+    if(cmd==='calc'){
+      if(!text) return sendReply(from,"Eg: .calc 10+20*2",msg);
+      try{ if(!/^[0-9+\-*/(). ]+$/.test(text)) return sendReply(from,"Numbers witharak!",msg); const ans=Function(`return (${text})`)(); return sendReply(from,`🧮 *Calculator*\n${text} = *${ans}*`,msg); }catch{ return sendReply(from,"Calc waradi! Eg: .calc 10+20",msg); }
+    }
+    if(cmd==='ss'){
+      if(!text) return sendReply(from,"Eg: .ss https://google.com",msg);
+      try{ const {data}=await axios.get(`https://image.thum.io/get/width/800/crop/600/${text}`,{responseType:'arraybuffer',timeout:20000}); await sock.sendMessage(from,{image:Buffer.from(data),caption:`📸 *Screenshot*\n${text}`,contextInfo:ctx()},{quoted:msg}); }catch{ return sendReply(from,"Screenshot ganna ba una!",msg); } return;
+    }
+    if(cmd==='logo'||cmd==='logo2'){
+      if(!text) return sendReply(from,"Eg: .logo AKUMA",msg);
+      try{
+        const bg=cmd==='logo2'?'7c3aed':'000000'; const fg=cmd==='logo2'?'ffffff':'a855f7';
+        const url=`https://dummyimage.com/800x400/${bg}/${fg}&text=${encodeURIComponent(text)}`;
+        const {data}=await axios.get(url,{responseType:'arraybuffer',timeout:15000});
+        await sock.sendMessage(from,{image:Buffer.from(data),caption:`🎨 *LOGO READY ✅*\n\n"${text}"`,contextInfo:ctx()},{quoted:msg});
+      }catch{ return sendReply(from,"Logo hadanna ba una!",msg); } return;
+    }
+    if(cmd==='sticker'){
+      const quotedMsg=msg.message.extendedTextMessage?.contextInfo?.quotedMessage;
+      const target = quotedMsg ? {message: quotedMsg} : msg;
+      const buf=await getMediaBuffer(target);
+      if(!buf) return sendReply(from,"Photo ekata reply karala .sticker gahanna!",msg);
+      try{ await sock.sendMessage(from,{sticker:buf,contextInfo:ctx()},{quoted:msg}); }catch{ return sendReply(from,"Sticker hadanna ba una!",msg); } return;
+    }
+    if(cmd==='toimg'){
+      const quotedMsg=msg.message.extendedTextMessage?.contextInfo?.quotedMessage;
+      if(!quotedMsg?.stickerMessage) return sendReply(from,"Sticker ekata reply karala .toimg gahanna!",msg);
+      const buf=await getMediaBuffer({message:quotedMsg});
+      if(!buf) return sendReply(from,"Sticker eka hoyaganna ba una!",msg);
+      await sock.sendMessage(from,{image:buf,caption:"🖼️ *Sticker to Image ✅*",contextInfo:ctx()},{quoted:msg}); return;
+    }
+    if(cmd==='song') return doDownload(from,msg,"song",text);
+    if(cmd==='video'||cmd==='yt') return doDownload(from,msg,"video",text);
+    if(cmd==='tiktok') return doDownload(from,msg,"video",text,"TikTok");
+    if(cmd==='fb'||cmd==='facebook') return doDownload(from,msg,"video",text,"Facebook");
+    if(cmd==='ig'||cmd==='instagram') return doDownload(from,msg,"video",text,"Instagram");
   }
 }
 start();

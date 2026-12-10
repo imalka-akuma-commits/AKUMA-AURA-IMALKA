@@ -1,0 +1,5 @@
+session/
+node_modules/
+dl_*.mp3
+dl_*.mp4
+.env

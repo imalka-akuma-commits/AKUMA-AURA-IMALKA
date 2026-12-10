@@ -1,0 +1,11 @@
+services:
+    - type: web
+    name: akuma-bot
+    env: node
+    buildCommand: npm install
+    startCommand: node index.js
+    envVars:
+            - key: BOT_NUMBER
+        sync: false
+            - key: CONNECT_METHOD
+        value: pairing

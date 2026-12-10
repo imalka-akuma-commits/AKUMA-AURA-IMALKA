@@ -12,8 +12,8 @@ Made by Imalka Madhubhashana | Powered by AKUMA AURA
 
 1. Deploy Button එක ඔබන්න
 2. Env Variables:
-      - `BOT_NUMBER` = 947XXXXXXXX (BOT Deploy කරන WhatsApp Number එක, 0 නැතුව)
-      - `CONNECT_METHOD` = pairing / qr
+   - `BOT_NUMBER` = 947XXXXXXXX (BOT Deploy කරන WhatsApp Number එක, 0 නැතුව)
+   - `CONNECT_METHOD` = pairing / qr
 3. Deploy කරන්න
 
 ## Connect
@@ -27,3 +27,10 @@ Made by Imalka Madhubhashana | Powered by AKUMA AURA
 - Log එකේ QR එක scan කරන්න
 
 ## Use
+
+- `.menu` -> `2` -> `1` -> `Hanthanata` ගැහුවම song එක එනවා
+- `Hi` Auto Voice On
+
+## Rules
+- Copy කරලා sell කරන්න තහනම්.
+- Credit (Powered by AKUMA AURA) වෙනස් කළොත් Bot වැඩ කරන්නේ නෑ.

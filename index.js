@@ -1,17 +1,23 @@
+// AKUMA BOT - Made by Imalka | LICENSE: Copy / Sell karanna ba
+// Credit ain karanna ba - Powered by AKUMA AURA
 import makeWASocket, { useMultiFileAuthState, DisconnectReason, downloadContentFromMessage } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import fs from 'fs';
 import { exec } from 'child_process';
 import axios from 'axios';
 
-const BOT_NUMBER = "94717823266";
-const OWNER_NUMBER = "94753496414";
+const BOT_NUMBER = (process.env.BOT_NUMBER || process.argv[2] || "94717823266").replace(/[^0-9]/g, "");
+const OWNER_NUMBER = BOT_NUMBER;
+const CONNECT_METHOD = (process.env.CONNECT_METHOD || process.argv[3] || "pairing").toLowerCase();
 const BOT_NAME = "AKUMA";
 const CHANNEL_LINK = "https://whatsapp.com/channel/0029VbECQwn17En13aKi4K23";
 const OWNER_JID = OWNER_NUMBER + "@s.whatsapp.net";
 let MODE = "public";
+try { const m = JSON.parse(fs.readFileSync('./mode.json', 'utf8')); if (m.mode) MODE = m.mode; } catch {}
 let sock;
 const FOOTER = "\n\n> *`Powered by AKUMA AURA`*";
+const CREDIT = "AKUMA AURA";
+if (!FOOTER.includes(CREDIT)) { console.log("Credit ain karala! Bot off."); process.exit(1); }
 const START_TIME = Date.now();
 let STATUS_SEEN = true, STATUS_REACT = true, STATUS_REPLY = false;
 let STATUS_REPLY_TEXT = "Nice status! - AKUMA";
@@ -24,10 +30,9 @@ let BOT_THUMB = null;
 try { const b = fs.readFileSync('./bot.jpg'); if (b.length < 150000) BOT_THUMB = b; } catch {}
 function channelCard() { return { showAdAttribution: true, title: F("AKUMA CHANNEL"), body: "Follow Karanna - Daily Updates", thumbnail: BOT_THUMB || undefined, sourceUrl: CHANNEL_LINK, mediaType: 1, renderLargerThumbnail: true }; }
 function ctx() { return { externalAdReply: channelCard() }; }
-async function sendReply(from, text, quoted) { try { return await sock.sendMessage(from, { text: text + FOOTER, contextInfo: ctx() }, { quoted }); } catch { try { return await sock.sendMessage(from, { text: text + FOOTER }); } catch {} } }
+async function sendReply(from, text, quoted) { try { return await sock.sendMessage(from, { text: text + FOOTER, contextInfo: ctx() }, { quoted }); } catch (e) { console.log("Ad fail, plain yawana: " + e.message); try { return await sock.sendMessage(from, { text: text + FOOTER }); } catch {} } }
 async function autoReact(from, msg, emoji) { try { await sock.sendMessage(from, { react: { text: emoji || "⚡", key: msg.key } }); } catch {} }
 
-// ===== VOICE ONLY - Text epa =====
 async function sendVoice(from, text, quoted) {
   try {
     const url = "https://translate.google.com/translate_tts?ie=UTF-8&q=" + encodeURIComponent(text) + "&tl=en&client=tw-ob";
@@ -75,7 +80,7 @@ async function sendMenu(from, quoted, catNum) {
 }
 function runYtDlp(url, isAudio) { return new Promise((resolve, reject) => { const out = "./dl_" + Date.now() + "." + (isAudio ? "mp3" : "mp4"); let finalUrl = url; if (!url.startsWith("http")) finalUrl = "ytsearch1:" + url; const cmd = isAudio ? 'yt-dlp -x --audio-format mp3 -o "' + out + '" --no-playlist --no-part --max-filesize 45M "' + finalUrl + '"' : 'yt-dlp -f "mp4[height<=480]" -o "' + out + '" --no-playlist --no-part --max-filesize 45M "' + finalUrl + '"'; exec(cmd, { timeout: 120000 }, (err) => { if (err || !fs.existsSync(out)) return reject(err || new Error("fail")); resolve(out); }); }); }
 async function sendFile(from, file, caption, quoted, isAudio) { try { const buf = fs.readFileSync(file); if (isAudio) await sock.sendMessage(from, { audio: buf, mimetype: "audio/mpeg", fileName: "AKUMA-Song.mp3", contextInfo: ctx() }, { quoted }); else await sock.sendMessage(from, { video: buf, caption: caption + FOOTER, contextInfo: ctx() }, { quoted }); fs.unlinkSync(file); } catch { await sendReply(from, "Download una, eth yawanna ba una! File eka lokui", quoted); try { fs.unlinkSync(file); } catch {} } }
-async function doDownload(from, msg, type, query, platform) { if (!query) return sendReply(from, type === "song" ? "Eg: .song Hanthanata" : "Eg: .video Hanthanata", msg); await sendReply(from, (platform || "YouTube") + " " + (type === "song" ? "Song" : "Video") + " Download karanawa... \n\"" + query + "\"", msg); try { const file = await runYtDlp(query, type === "song"); await sendFile(from, file, (type === "song" ? "Song" : "Video") + " Ready\n\"" + query + "\"", msg, type === "song"); } catch (e) { return sendReply(from, "Download karanna ba una!\n\nTermux eke:\n`pip install yt-dlp`\n`pkg install ffmpeg -y`", msg); } }
+async function doDownload(from, msg, type, query, platform) { if (!query) return sendReply(from, type === "song" ? "Eg: .song Hanthanata" : "Eg: .video Hanthanata", msg); await sendReply(from, (platform || "YouTube") + " " + (type === "song" ? "Song" : "Video") + " Download karanawa... \n\"" + query + "\"", msg); try { const file = await runYtDlp(query, type === "song"); await sendFile(from, file, (type === "song" ? "Song" : "Video") + " Ready\n\"" + query + "\"", msg, type === "song"); } catch (e) { return sendReply(from, "Download karanna ba una!\n\nHosting eke:\n`pip install yt-dlp`\n`apt install ffmpeg -y`", msg); } }
 async function getMediaBuffer(msg) { try { const m = msg.message.imageMessage || msg.message.videoMessage || msg.message.stickerMessage; if (!m) return null; const type = msg.message.imageMessage ? "image" : msg.message.videoMessage ? "video" : "sticker"; const stream = await downloadContentFromMessage(m, type); let buf = Buffer.from([]); for await (const c of stream) buf = Buffer.concat([buf, c]); return buf; } catch { return null; } }
 async function handleViewOnce(msg, from) { try { const vo = msg.message.viewOnceMessage || msg.message.viewOnceMessageV2 || msg.message.viewOnceMessageV2Extension; if (!vo) return false; const inner = vo.message || vo; const img = inner.imageMessage; const vid = inner.videoMessage; if (img) { const buf = await getMediaBuffer({ message: { imageMessage: img } }); if (buf) await sock.sendMessage(from, { image: buf, caption: "View Once Unlocked" + FOOTER, contextInfo: ctx() }, { quoted: msg }); return true; } if (vid) { const buf = await getMediaBuffer({ message: { videoMessage: vid } }); if (buf) await sock.sendMessage(from, { video: buf, caption: "View Once Video Unlocked" + FOOTER, contextInfo: ctx() }, { quoted: msg }); return true; } } catch (e) { console.log("VV fail: " + e.message); } return false; }
 async function doWeather(from, msg, city) { if (!city) return sendReply(from, "Eg: .weather Colombo", msg); try { const geo = (await axios.get("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(city) + "&count=1&language=en&format=json", { timeout: 10000 })).data; if (!geo.results || !geo.results[0]) throw new Error("no city"); const lat = geo.results[0].latitude; const lon = geo.results[0].longitude; const name = geo.results[0].name; const w = (await axios.get("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon + "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto", { timeout: 10000 })).data; const codeMap = { 0: "Clear Sky", 1: "Mainly Clear", 2: "Partly Cloudy", 3: "Overcast", 45: "Foggy", 51: "Drizzle", 61: "Rain", 71: "Snow", 95: "Thunderstorm" }; return sendReply(from, F("WEATHER") + " - " + name.toUpperCase() + "\n\nTemp: " + w.current.temperature_2m + " C\nDesc: " + (codeMap[w.current.weather_code] || "Cloudy") + "\nHumidity: " + w.current.relative_humidity_2m + "%\nWind: " + w.current.wind_speed_10m + " km/h", msg); } catch (e) { return sendReply(from, "Weather - " + city.toUpperCase() + "\n\nNet eka slow / City eka waradi da?\nAye .weather Colombo kiyala gahanna.", msg); } }
@@ -86,31 +91,33 @@ async function start() {
   try { exec("termux-wake-lock", () => {}); } catch {}
   setInterval(() => { try { exec("termux-wake-lock", () => {}); } catch {} }, 600000);
   const auth = await useMultiFileAuthState("session");
-  sock = makeWASocket({ logger: pino({ level: "silent" }), printQRInTerminal: true, auth: auth.state, browser: [BOT_NAME, "Chrome", "1.0"], syncFullHistory: false, markOnlineOnConnect: false, generateHighQualityLinkPreview: false, getMessage: async () => undefined, defaultQueryTimeoutMs: 30000, keepAliveIntervalMs: 10000, retryRequestDelayMs: 500, maxMsgRetryCount: 2, connectTimeoutMs: 30000 });
+  const useQR = CONNECT_METHOD === "qr";
+  sock = makeWASocket({ logger: pino({ level: "silent" }), printQRInTerminal: useQR, auth: auth.state, browser: [BOT_NAME, "Chrome", "1.0"], syncFullHistory: false, markOnlineOnConnect: false, generateHighQualityLinkPreview: false, getMessage: async () => undefined, defaultQueryTimeoutMs: 30000, keepAliveIntervalMs: 10000, retryRequestDelayMs: 500, maxMsgRetryCount: 2, connectTimeoutMs: 30000 });
   sock.ev.on("creds.update", auth.saveCreds);
-  if (!sock.authState.creds.registered) console.log("Session na! QR scan karanna"); else console.log("Session eken auto connect...");
+  if (!sock.authState.creds.registered) {
+    if (!useQR) {
+      console.log("=== AKUMA PAIRING ===");
+      console.log("Number: " + BOT_NUMBER);
+      console.log("WhatsApp -> Linked Devices -> Link with Phone Number eke code eka gahanna");
+      setTimeout(async () => {
+        try { const code = await sock.requestPairingCode(BOT_NUMBER); console.log(">>> PAIRING CODE: " + code + " <<<"); console.log("Code eka 60 sec athulatha gahanna"); } catch (e) { console.log("Pairing fail: " + e.message + " | CONNECT_METHOD=qr dala QR try karanna"); }
+      }, 3000);
+    } else console.log("Session na! QR scan karanna");
+  } else console.log("Session eken auto connect... Number: " + BOT_NUMBER);
   sock.ev.on("connection.update", async (u) => {
-    // ===== 408 FIX - Owner Notify 10s delay + Connection Check =====
     if (u.connection === "open") {
-      console.log("AKUMA CONNECTED - ALL MODE 300 CMDS + VOICE");
+      console.log("AKUMA CONNECTED - ALL MODE 300 CMDS + VOICE - Owner: " + OWNER_NUMBER);
       isStarting = false;
       setTimeout(async () => {
         try { await sock.updateProfileName(BOT_NAME); } catch {}
-        try {
-          if (sock.ws && sock.ws.readyState === 1) {
-            await sock.sendMessage(OWNER_JID, { text: "AKUMA CONNECTED\n\nBot ON! 300 Commands | Auto Voice ON" + FOOTER, contextInfo: ctx() });
-          } else { console.log("Owner notify skip - Connection not ready"); }
-        } catch (e) { console.log("Owner notify skip: " + e.message); }
+        try { if (sock.ws && sock.ws.readyState === 1) await sock.sendMessage(OWNER_JID, { text: "AKUMA CONNECTED\n\nBot ON! 300 Commands | Auto Voice ON" + FOOTER, contextInfo: ctx() }); else console.log("Owner notify skip - Connection not ready"); } catch (e) { console.log("Owner notify skip: " + e.message); }
       }, 10000);
     }
     if (u.connection === "close") {
       isStarting = false;
       const code = u.lastDisconnect?.error?.output?.statusCode;
       console.log("Closed, code: " + code);
-      if (code !== DisconnectReason.loggedOut) {
-        console.log("Reconnect 10s walin... Phone eka / Net eka balanna");
-        setTimeout(() => { if (!isStarting) start(); }, 10000);
-      } else console.log("Logged Out! QR aye scan karanna");
+      if (code !== DisconnectReason.loggedOut) { console.log("Reconnect 10s walin..."); setTimeout(() => { if (!isStarting) start(); }, 10000); } else console.log("Logged Out! Session delete karala aye connect karanna: rm -rf session");
     }
   });
   sock.ev.on("messages.upsert", async (up) => { for (const m of up.messages) handleMsg(m).catch(async (e) => { console.log("Handle: " + e.message); try { await sendReply(m.key.remoteJid, "Oops! Error ekak una, aye try karanna", m); } catch {} }); });
@@ -118,9 +125,9 @@ async function start() {
   async function handleMsg(msg) {
     try {
       if (!msg.message) return;
-      if (msg.key.id.startsWith("BAE5")) return;
       const from = msg.key.remoteJid;
       const isGroup = from.endsWith("@g.us");
+      console.log("MSG AWA: " + from + " | fromMe=" + msg.key.fromMe + " | " + (msg.message.conversation || msg.message.extendedTextMessage?.text || "media"));
       if (from === "status@broadcast") { try { if (STATUS_SEEN) await sock.readMessages([msg.key]); if (STATUS_REACT) await sock.sendMessage(from, { react: { text: "❤️", key: msg.key } }); if (STATUS_REPLY && Date.now() - LAST_STATUS_REPLY > 60000) { LAST_STATUS_REPLY = Date.now(); const sender = msg.key.participant; if (sender) await sock.sendMessage(sender, { text: STATUS_REPLY_TEXT + FOOTER, contextInfo: ctx() }); } } catch {} return; }
       if (msg.message.viewOnceMessage || msg.message.viewOnceMessageV2 || msg.message.viewOnceMessageV2Extension) { const ok = await handleViewOnce(msg, from); if (ok) return; }
       let listId = "";
@@ -128,12 +135,10 @@ async function start() {
       if (msg.message.interactiveResponseMessage?.body?.paramsJson) { try { const p = JSON.parse(msg.message.interactiveResponseMessage.body.paramsJson); listId = p.id || p.selectedId || ""; } catch {} }
       if (listId && listId.startsWith("cat_")) { await autoReact(from, msg, "📋"); return sendMenu(from, msg, listId.replace("cat_", "")); }
       if (listId && listId.startsWith("cmd_")) { await autoReact(from, msg, "⚡"); return sendReply(from, "Use: ." + listId.replace("cmd_", "") + " - .menu gahanna", msg); }
-
       const body = msg.message.conversation || msg.message.extendedTextMessage?.text || msg.message.imageMessage?.caption || msg.message.videoMessage?.caption || "";
       const clean = body.trim();
       if (!clean) return;
       const lower = clean.toLowerCase();
-
       if (/^\d{1,3}$/.test(clean)) {
         const num = parseInt(clean, 10);
         const lm = lastMenu.get(from);
@@ -160,7 +165,6 @@ async function start() {
         if (num >= 1 && num <= 12) return sendMenu(from, msg, String(num));
         return;
       }
-
       const pending = lastMenu.get(from);
       if (pending && pending.type === "wait_input" && !clean.startsWith(".")) {
         const pCmd = pending.cmd;
@@ -174,7 +178,6 @@ async function start() {
         if (["voice","speak","say"].includes(pCmd)) return sendVoice(from, clean, msg);
         return sendReply(from, "Done : ." + pCmd + " " + clean, msg);
       }
-
       if (VOICE_GREET[lower]) { await autoReact(from, msg, "🎤"); return sendVoice(from, VOICE_GREET[lower], msg); }
       if (lower.startsWith(".voice ") || lower.startsWith(".speak ") || lower.startsWith(".say ")) { const t = clean.slice(clean.indexOf(" ") + 1); return sendVoice(from, t, msg); }
       if (!clean.startsWith(".")) return;
@@ -182,7 +185,6 @@ async function start() {
       const cmd = (space === -1 ? clean.slice(1) : clean.slice(1, space)).toLowerCase();
       const text = space === -1 ? "" : clean.slice(space + 1).trim();
       await autoReact(from, msg, "⚡");
-
       if (cmd === "menu" || cmd === "help" || cmd === "list" || cmd === "menu2" || cmd === "help2" || cmd === "list2") { return sendMenu(from, msg); }
       if (cmd.startsWith("cat") && CATS[cmd.replace("cat", "")]) return sendMenu(from, msg, cmd.replace("cat", ""));
       if (["owner","creator"].includes(cmd)) return sendReply(from, "OWNER\n\nName: Imalka\nNumber: +" + OWNER_NUMBER + "\nBot: AKUMA-AURA-IMALKA\nChannel: " + CHANNEL_LINK, msg);
@@ -190,7 +192,7 @@ async function start() {
       if (cmd === "alive") return sendReply(from, "AKUMA-AURA-IMALKA ALIVE\n\nBot wada karanawa! Ultra Fast\nOwner: Imalka\nMode: ALL\nGroup: " + (isGroup ? "Yes" : "No"), msg);
       if (["uptime","runtime","botinfo","sysinfo"].includes(cmd)) { const up = Math.floor((Date.now() - START_TIME) / 1000); return sendReply(from, "BOT INFO\n\nUptime: " + Math.floor(up / 60) + " min " + (up % 60) + " sec\nCommands: 300\nCategories: 12\nMode: ALL", msg); }
       if (["id","id2","jid"].includes(cmd)) return sendReply(from, "ID\nChat: " + from + "\nGroup: " + (isGroup ? "Yes" : "No"), msg);
-      if (cmd === "mode") { if (text === "public" || text === "private") { MODE = text; return sendReply(from, "Bot Mode: " + text.toUpperCase(), msg); } return sendReply(from, "Use: .mode public / .mode private\nCurrent: " + MODE.toUpperCase(), msg); }
+      if (cmd === "mode") { if (text === "public" || text === "private") { MODE = text; try { fs.writeFileSync('./mode.json', JSON.stringify({ mode: MODE })); } catch {} return sendReply(from, "Bot Mode: " + text.toUpperCase(), msg); } return sendReply(from, "Use: .mode public / .mode private\nCurrent: " + MODE.toUpperCase(), msg); }
       if (cmd === "public") { MODE = "public"; return sendReply(from, "Bot PUBLIC - Kauruth use karanna puluwan.", msg); }
       if (cmd === "private") { MODE = "private"; return sendReply(from, "Bot PRIVATE - Bot Account eken witharak.", msg); }
       if (cmd === "broadcast") { if (!text) return sendReply(from, "Eg: .broadcast Hello", msg); return sendReply(from, "Broadcast Received\nMsg: " + text, msg); }

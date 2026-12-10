@@ -90,8 +90,28 @@ async function start() {
   sock.ev.on("creds.update", auth.saveCreds);
   if (!sock.authState.creds.registered) console.log("Session na! QR scan karanna"); else console.log("Session eken auto connect...");
   sock.ev.on("connection.update", async (u) => {
-    if (u.connection === "open") { console.log("AKUMA CONNECTED - ALL MODE 300 CMDS + VOICE"); isStarting = false; setTimeout(async () => { try { await sock.updateProfileName(BOT_NAME); } catch {} try { await sock.sendMessage(OWNER_JID, { text: "AKUMA CONNECTED\n\nBot ON! 300 Commands | Auto Voice ON" + FOOTER, contextInfo: ctx() }); } catch (e) { console.log("Owner notify skip: " + e.message); } }, 3000); }
-    if (u.connection === "close") { isStarting = false; const code = u.lastDisconnect?.error?.output?.statusCode; console.log("Closed, code: " + code); if (code !== DisconnectReason.loggedOut) setTimeout(() => { if (!isStarting) start(); }, 5000); else console.log("Logged Out! QR aye scan karanna"); }
+    // ===== 408 FIX - Owner Notify 10s delay + Connection Check =====
+    if (u.connection === "open") {
+      console.log("AKUMA CONNECTED - ALL MODE 300 CMDS + VOICE");
+      isStarting = false;
+      setTimeout(async () => {
+        try { await sock.updateProfileName(BOT_NAME); } catch {}
+        try {
+          if (sock.ws && sock.ws.readyState === 1) {
+            await sock.sendMessage(OWNER_JID, { text: "AKUMA CONNECTED\n\nBot ON! 300 Commands | Auto Voice ON" + FOOTER, contextInfo: ctx() });
+          } else { console.log("Owner notify skip - Connection not ready"); }
+        } catch (e) { console.log("Owner notify skip: " + e.message); }
+      }, 10000);
+    }
+    if (u.connection === "close") {
+      isStarting = false;
+      const code = u.lastDisconnect?.error?.output?.statusCode;
+      console.log("Closed, code: " + code);
+      if (code !== DisconnectReason.loggedOut) {
+        console.log("Reconnect 10s walin... Phone eka / Net eka balanna");
+        setTimeout(() => { if (!isStarting) start(); }, 10000);
+      } else console.log("Logged Out! QR aye scan karanna");
+    }
   });
   sock.ev.on("messages.upsert", async (up) => { for (const m of up.messages) handleMsg(m).catch(async (e) => { console.log("Handle: " + e.message); try { await sendReply(m.key.remoteJid, "Oops! Error ekak una, aye try karanna", m); } catch {} }); });
 
@@ -114,7 +134,6 @@ async function start() {
       if (!clean) return;
       const lower = clean.toLowerCase();
 
-      // ===== NUMBER ONLY MENU - Reply / Type number witharak =====
       if (/^\d{1,3}$/.test(clean)) {
         const num = parseInt(clean, 10);
         const lm = lastMenu.get(from);
@@ -142,7 +161,6 @@ async function start() {
         return;
       }
 
-      // ===== WAIT INPUT - Number eken select karala input ewuwa nam =====
       const pending = lastMenu.get(from);
       if (pending && pending.type === "wait_input" && !clean.startsWith(".")) {
         const pCmd = pending.cmd;
@@ -157,7 +175,6 @@ async function start() {
         return sendReply(from, "Done : ." + pCmd + " " + clean, msg);
       }
 
-      // ===== VOICE ONLY - Text epa =====
       if (VOICE_GREET[lower]) { await autoReact(from, msg, "🎤"); return sendVoice(from, VOICE_GREET[lower], msg); }
       if (lower.startsWith(".voice ") || lower.startsWith(".speak ") || lower.startsWith(".say ")) { const t = clean.slice(clean.indexOf(" ") + 1); return sendVoice(from, t, msg); }
       if (!clean.startsWith(".")) return;

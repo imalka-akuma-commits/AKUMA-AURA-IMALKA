@@ -5,7 +5,6 @@ import pino from 'pino';
 import fs from 'fs';
 import { exec } from 'child_process';
 import axios from 'axios';
-
 const BOT_NUMBER = (process.env.BOT_NUMBER || process.argv[2] || "94717823266").replace(/[^0-9]/g, "");
 const OWNER_NUMBER = BOT_NUMBER;
 const CONNECT_METHOD = (process.env.CONNECT_METHOD || process.argv[3] || "pairing").toLowerCase();
@@ -23,16 +22,13 @@ let STATUS_SEEN = true, STATUS_REACT = true, STATUS_REPLY = false;
 let STATUS_REPLY_TEXT = "Nice status! - AKUMA";
 let LAST_STATUS_REPLY = 0;
 const lastMenu = new Map();
-
 const F = (s) => { const m = { A: "𝐀", B: "𝐁", C: "𝐂", D: "𝐃", E: "𝐄", F: "𝐅", G: "𝐆", H: "𝐇", I: "𝐈", J: "𝐉", K: "𝐊", L: "𝐋", M: "𝐌", N: "𝐍", O: "𝐎", P: "𝐏", Q: "𝐐", R: "𝐑", S: "𝐒", T: "𝐓", U: "𝐔", V: "𝐕", W: "𝐖", X: "𝐗", Y: "𝐘", Z: "𝐙", a: "𝐚", b: "𝐛", c: "𝐜", d: "𝐝", e: "𝐞", f: "𝐟", g: "𝐠", h: "𝐡", i: "𝐢", j: "𝐣", k: "𝐤", l: "𝐥", m: "𝐦", n: "𝐧", o: "𝐨", p: "𝐩", q: "𝐪", r: "𝐫", s: "𝐬", t: "𝐭", u: "𝐮", v: "𝐯", w: "𝐰", x: "𝐱", y: "𝐲", z: "𝐳", 0: "𝟎", 1: "𝟏", 2: "𝟐", 3: "𝟑", 4: "𝟒", 5: "𝟓", 6: "𝟔", 7: "𝟕", 8: "𝟖", 9: "𝟗" }; return s.split("").map(c => m[c] || c).join(""); };
-
 let BOT_THUMB = null;
 try { const b = fs.readFileSync('./bot.jpg'); if (b.length < 150000) BOT_THUMB = b; } catch {}
 function channelCard() { return { showAdAttribution: true, title: F("AKUMA CHANNEL"), body: "Follow Karanna - Daily Updates", thumbnail: BOT_THUMB || undefined, sourceUrl: CHANNEL_LINK, mediaType: 1, renderLargerThumbnail: true }; }
 function ctx() { return { externalAdReply: channelCard() }; }
 async function sendReply(from, text, quoted) { try { return await sock.sendMessage(from, { text: text + FOOTER, contextInfo: ctx() }, { quoted }); } catch (e) { console.log("Ad fail, plain yawana: " + e.message); try { return await sock.sendMessage(from, { text: text + FOOTER }); } catch {} } }
 async function autoReact(from, msg, emoji) { try { await sock.sendMessage(from, { react: { text: emoji || "⚡", key: msg.key } }); } catch {} }
-
 async function sendVoice(from, text, quoted) {
   try {
     const url = "https://translate.google.com/translate_tts?ie=UTF-8&q=" + encodeURIComponent(text) + "&tl=en&client=tw-ob";
@@ -44,7 +40,6 @@ async function sendVoice(from, text, quoted) {
   } catch (e) { console.log("Voice fail: " + e.message); return false; }
 }
 const VOICE_GREET = { "hi": "Hi! Kohomada? Mama AKUMA, kiyanna mokakda one?", "hello": "Hello! Kohomada? Mama innawa!", "hey": "Hey! Kohomada machan?", "mk": "Mokada? Kiyanna, mama ahagena innawa!", "mokada": "Mokada? Kiyanna, mama innawa!", "gm": "Good Morning! Dawasa lassanata patan ganna! Have a nice day!", "good morning": "Good Morning! Dawasa lassanata patan ganna!", "goodmorning": "Good Morning! Dawasa lassanata patan ganna!", "gn": "Good Night! Hodata nidaganna, hena ude katha karamu!", "good night": "Good Night! Hodata nidaganna, sweet dreams!", "goodnight": "Good Night! Hodata nidaganna!", "bye": "Bye bye! Aye enna, take care!", "thanks": "Welcome! Thawa monawada one? Mama innawa!", "thank you": "Welcome! Thawa monawada one?" };
-
 const JOKES = ["Teacher: 2+2 kiyada? Student: 4 sir", "Mama gym yanna hithuwa, eth gym eka dakka, mama nawaththala awa", "Phone eka 100% thibbe, dan 1% - mama monawada kare?", "Kola kade amma: badu ganna, mama: game gahanawa", "Exam eke pass wenna one nam, phone eka off karanna - eth eka karanne kohomada?"];
 const QUOTES = ["Hithanna, Hadhanna, Dinanna. - AKUMA", "Aye try karanna, nawaththanna epa.", "Sathuta thiyenne podi dewal wala.", "Wadak karanna kalin hithanna, passe nawaththanna epa."];
 const FACTS = ["Honey kawadawath narak wenne na.", "Octopus lata hadawath 3k thiyenawa.", "Banana wala seeds thiyenawa eth penne na.", "Sri Lankawe tea loke famous.", "Manussayekge brain eka 86 billion neurons thiyenawa."];
@@ -53,7 +48,6 @@ const COMPLIMENTS = ["Oya niyamai!", "Oya ge style eka maru!", "Oya wage kenek n
 const DARES = ["Selfie ekak daganna", "Song ekak kiyanna", "10 pushups gahanna"];
 const TRUTHS = ["Oya asama song eka mokakda?", "Oya kawadawath boru kiyala thiyenawada?", "Oya ge crush kauda?"];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-
 const CATS = {
   "1": { name: "OWNER & SYSTEM", cmds: ["mode","public","private","owner","alive","ping","speed","uptime","id","restart","broadcast","setname","setbio","del","clearchat","block","unblock","admin","creator","botinfo","runtime","sysinfo","help","list","menu","cat"] },
   "2": { name: "DOWNLOAD", cmds: ["song","video","yt","ytmp3","ytmp4","play","audio","tiktok","tt","fb","facebook","ig","instagram","igstory","twitter","x","pinterest","song2","video2","mp3","mp4","dl","download","ytsearch","music","clip"] },
@@ -84,7 +78,6 @@ async function doDownload(from, msg, type, query, platform) { if (!query) return
 async function getMediaBuffer(msg) { try { const m = msg.message.imageMessage || msg.message.videoMessage || msg.message.stickerMessage; if (!m) return null; const type = msg.message.imageMessage ? "image" : msg.message.videoMessage ? "video" : "sticker"; const stream = await downloadContentFromMessage(m, type); let buf = Buffer.from([]); for await (const c of stream) buf = Buffer.concat([buf, c]); return buf; } catch { return null; } }
 async function handleViewOnce(msg, from) { try { const vo = msg.message.viewOnceMessage || msg.message.viewOnceMessageV2 || msg.message.viewOnceMessageV2Extension; if (!vo) return false; const inner = vo.message || vo; const img = inner.imageMessage; const vid = inner.videoMessage; if (img) { const buf = await getMediaBuffer({ message: { imageMessage: img } }); if (buf) await sock.sendMessage(from, { image: buf, caption: "View Once Unlocked" + FOOTER, contextInfo: ctx() }, { quoted: msg }); return true; } if (vid) { const buf = await getMediaBuffer({ message: { videoMessage: vid } }); if (buf) await sock.sendMessage(from, { video: buf, caption: "View Once Video Unlocked" + FOOTER, contextInfo: ctx() }, { quoted: msg }); return true; } } catch (e) { console.log("VV fail: " + e.message); } return false; }
 async function doWeather(from, msg, city) { if (!city) return sendReply(from, "Eg: .weather Colombo", msg); try { const geo = (await axios.get("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(city) + "&count=1&language=en&format=json", { timeout: 10000 })).data; if (!geo.results || !geo.results[0]) throw new Error("no city"); const lat = geo.results[0].latitude; const lon = geo.results[0].longitude; const name = geo.results[0].name; const w = (await axios.get("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon + "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto", { timeout: 10000 })).data; const codeMap = { 0: "Clear Sky", 1: "Mainly Clear", 2: "Partly Cloudy", 3: "Overcast", 45: "Foggy", 51: "Drizzle", 61: "Rain", 71: "Snow", 95: "Thunderstorm" }; return sendReply(from, F("WEATHER") + " - " + name.toUpperCase() + "\n\nTemp: " + w.current.temperature_2m + " C\nDesc: " + (codeMap[w.current.weather_code] || "Cloudy") + "\nHumidity: " + w.current.relative_humidity_2m + "%\nWind: " + w.current.wind_speed_10m + " km/h", msg); } catch (e) { return sendReply(from, "Weather - " + city.toUpperCase() + "\n\nNet eka slow / City eka waradi da?\nAye .weather Colombo kiyala gahanna.", msg); } }
-
 let isStarting = false;
 async function start() {
   if (isStarting) return; isStarting = true;
@@ -107,6 +100,7 @@ async function start() {
   sock.ev.on("connection.update", async (u) => {
     if (u.connection === "open") {
       console.log("AKUMA CONNECTED - ALL MODE 300 CMDS + VOICE - Owner: " + OWNER_NUMBER);
+      globalThis._fail408 = 0;
       isStarting = false;
       setTimeout(async () => {
         try { await sock.updateProfileName(BOT_NAME); } catch {}
@@ -117,11 +111,26 @@ async function start() {
       isStarting = false;
       const code = u.lastDisconnect?.error?.output?.statusCode;
       console.log("Closed, code: " + code);
-      if (code !== DisconnectReason.loggedOut) { console.log("Reconnect 10s walin..."); setTimeout(() => { if (!isStarting) start(); }, 10000); } else console.log("Logged Out! Session delete karala aye connect karanna: rm -rf session");
+      if (code === 408) {
+        globalThis._fail408 = (globalThis._fail408 || 0) + 1;
+        console.log("408 count: " + globalThis._fail408 + "/3");
+        if (globalThis._fail408 >= 3) {
+          console.log("Session parana - Auto delete karanawa...");
+          try { fs.rmSync("session", { recursive: true, force: true }); } catch {}
+          globalThis._fail408 = 0;
+          setTimeout(() => { if (!isStarting) start(); }, 3000);
+          return;
+        }
+      } else { globalThis._fail408 = 0; }
+      if (code !== DisconnectReason.loggedOut) { console.log("Reconnect 10s walin..."); setTimeout(() => { if (!isStarting) start(); }, 10000); }
+      else {
+        console.log("Logged Out! Session auto delete karala aluth Pairing Code eka gannawa...");
+        try { fs.rmSync("session", { recursive: true, force: true }); } catch {}
+        setTimeout(() => { if (!isStarting) start(); }, 3000);
+      }
     }
   });
   sock.ev.on("messages.upsert", async (up) => { for (const m of up.messages) handleMsg(m).catch(async (e) => { console.log("Handle: " + e.message); try { await sendReply(m.key.remoteJid, "Oops! Error ekak una, aye try karanna", m); } catch {} }); });
-
   async function handleMsg(msg) {
     try {
       if (!msg.message) return;
